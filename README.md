@@ -39,3 +39,13 @@ npx cf d1 query 33b8700f-e792-4d6f-8a10-4b2e676bfaf2 --sql "SELECT * FROM orders
 ```
 
 Их же можно посмотреть в панели Cloudflare: D1 → `old-bricks-shop`.
+
+## Автодеплой
+
+Cloudflare Workers Builds подключён к этому репозиторию: каждый push в `main` собирает и публикует сайт.
+
+- команда сборки: `npm run build`
+- команда деплоя: `npx cf deploy --prebuilt`
+- версия Node: файл `.node-version`
+
+Настройки и журналы сборок — в панели Cloudflare: Workers & Pages → `reactvite`. Изменения схемы базы из `migrations/` автоматически не применяются.
