@@ -3,9 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Барные аксессуары: шейкеры, инструменты, бокалы и наборы." />
+    <meta name="theme-color" content="#100d0c" />
     <title>The Old Bricks Bar — барные аксессуары</title>
+    <script>
+      // Тема ставится до отрисовки, чтобы страница не мигала.
+      ;(function () {
+        var theme
+        try {
+          theme = localStorage.getItem('old-bricks-theme')
+        } catch (error) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        }
+        document.documentElement.dataset.theme = theme
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatPrice } from '../shared/catalog.ts'
-import { MAX_QUANTITY, parseOrder, type OrderRequest } from '../shared/order.ts'
+import { parseOrder, type OrderRequest } from '../shared/order.ts'
+import { CloseIcon } from './Icons.tsx'
+import { Stepper } from './Stepper.tsx'
 import type { useCart } from './useCart.ts'
 
 interface Props {
@@ -80,7 +82,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
         <header className="cart-header">
           <h2 id="cart-title">{orderId === null ? 'Корзина' : 'Заказ принят'}</h2>
           <button type="button" className="icon-button" onClick={close} aria-label="Закрыть корзину">
-            ✕
+            <CloseIcon />
           </button>
         </header>
 
@@ -89,7 +91,12 @@ export function CartDialog({ open, onClose, cart }: Props) {
             Номер заказа — <strong>№ {orderId}</strong>. Мы позвоним, чтобы подтвердить его. Оплата при получении.
           </p>
         ) : cart.lines.length === 0 ? (
-          <p className="muted">В корзине пока пусто.</p>
+          <div className="empty">
+            <p className="muted">В корзине пока пусто.</p>
+            <button type="button" className="button primary" onClick={close}>
+              Выбрать товары
+            </button>
+          </div>
         ) : (
           <>
             <ul className="cart-lines">
@@ -99,15 +106,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
                     <p>{product.name}</p>
                     <p className="muted">{formatPrice(product.price * quantity)}</p>
                   </div>
-                  <div className="stepper">
-                    <button type="button" onClick={() => cart.setQuantity(product.id, quantity - 1)} aria-label={`Убрать одну штуку: ${product.name}`}>
-                      −
-                    </button>
-                    <span>{quantity}</span>
-                    <button type="button" onClick={() => cart.setQuantity(product.id, quantity + 1)} disabled={quantity >= MAX_QUANTITY} aria-label={`Добавить одну штуку: ${product.name}`}>
-                      +
-                    </button>
-                  </div>
+                  <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
                 </li>
               ))}
             </ul>
@@ -135,7 +134,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
                   {error}
                 </p>
               )}
-              <button type="submit" className="primary" disabled={sending}>
+              <button type="submit" className="button primary" disabled={sending}>
                 {sending ? 'Отправляем…' : 'Оформить заказ'}
               </button>
               <p className="muted small">Оформляя заказ, вы соглашаетесь на обработку имени и телефона для связи по нему.</p>
