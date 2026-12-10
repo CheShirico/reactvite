@@ -721,6 +721,11 @@ footer.has-cartbar {
     padding-bottom: 96px;
   }
 
+  /* заголовок не должен заезжать под рисунки на экранах чуть шире 1024px */
+  .hero h1 {
+    font-size: clamp(2.8rem, 5vw, 4rem);
+  }
+
   .hero-art {
     position: absolute;
     top: 50%;
