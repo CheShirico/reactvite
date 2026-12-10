@@ -1,12 +1,23 @@
-# reactvite
+# The Old Bricks Bar — магазин барных аксессуаров
 
-React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/): фронтенд и Worker-API в одном проекте.
+React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/). Каталог и корзина работают в браузере, заказы принимает Worker и сохраняет в базу Cloudflare D1. Оплата — при получении.
 
 ## Структура
 
+- `shared/catalog.ts` — товары и цены (поменяйте на свои)
+- `shared/order.ts` — проверка заказа и расчёт суммы
 - `src/` — React-приложение
-- `worker/index.ts` — Worker, обрабатывает запросы `/api/*`
+- `worker/index.ts` — `POST /api/orders`
+- `migrations/` — схема базы
 - `cloudflare.config.ts` — настройки Cloudflare Workers
+
+## Запуск на своём компьютере
+
+```sh
+npm install
+npx cf d1 migrations apply 33b8700f-e792-4d6f-8a10-4b2e676bfaf2 --local
+npm run dev
+```
 
 ## Команды
 
@@ -18,3 +29,13 @@ React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudfl
 | `npm run deploy` | сборка и деплой в Cloudflare (нужен `npx cf auth login`) |
 | `npm run lint` | Oxlint |
 | `npm run cf-typegen` | обновить типы Worker после изменения `cloudflare.config.ts` |
+
+## Заказы
+
+Последние заказы на опубликованном сайте (нужен `npx cf auth login`):
+
+```sh
+npx cf d1 query 33b8700f-e792-4d6f-8a10-4b2e676bfaf2 --sql "SELECT * FROM orders ORDER BY id DESC LIMIT 20"
+```
+
+Их же можно посмотреть в панели Cloudflare: D1 → `old-bricks-shop`.
