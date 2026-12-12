@@ -1,3 +1,4 @@
+import SvgIcon from '@mui/material/SvgIcon'
 import type { ReactNode } from 'react'
 import type { ArtKind } from '../shared/catalog.ts'
 
@@ -17,8 +18,11 @@ const drawings: Record<ArtKind, ReactNode> = {
 
 export function ProductArt({ kind }: { kind: ArtKind }) {
   return (
-    <svg className="product-art" viewBox="0 0 120 120" aria-hidden="true">
+    <SvgIcon
+      viewBox="0 0 120 120"
+      sx={{ width: '70%', height: '70%', fill: 'none', stroke: 'currentColor', strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' }}
+    >
       {drawings[kind]}
-    </svg>
+    </SvgIcon>
   )
 }

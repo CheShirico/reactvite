@@ -5,8 +5,13 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Барные аксессуары: шейкеры, инструменты, бокалы и наборы." />
-    <meta name="theme-color" content="#100d0c" />
+    <meta name="theme-color" content="#121212" />
     <title>The Old Bricks Bar — барные аксессуары</title>
+    <style>
+      /* фон до загрузки стилей Material UI, чтобы тёмная тема не мигала белым */
+      html { background: #f5f5f5; color-scheme: light; }
+      html[data-theme='dark'] { background: #121212; color-scheme: dark; }
+    </style>
     <script>
       // Тема ставится до отрисовки, чтобы страница не мигала.
       ;(function () {

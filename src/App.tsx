@@ -1,25 +1,50 @@
-import { useState } from 'react'
-import { categories, formatPrice, products, type Category, type Product } from '../shared/catalog.ts'
+import DarkModeIcon from '@mui/icons-material/DarkMode'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import LightModeIcon from '@mui/icons-material/LightMode'
+import LocalBarIcon from '@mui/icons-material/LocalBar'
+import PaymentsIcon from '@mui/icons-material/Payments'
+import PhoneIcon from '@mui/icons-material/Phone'
+import ShoppingCartIcon from '@mui/icons-material/ShoppingCart'
+import Accordion from '@mui/material/Accordion'
+import AccordionDetails from '@mui/material/AccordionDetails'
+import AccordionSummary from '@mui/material/AccordionSummary'
+import AppBar from '@mui/material/AppBar'
+import Badge from '@mui/material/Badge'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Chip from '@mui/material/Chip'
+import Container from '@mui/material/Container'
+import Fab from '@mui/material/Fab'
+import Grid from '@mui/material/Grid'
+import IconButton from '@mui/material/IconButton'
+import ImageList from '@mui/material/ImageList'
+import ImageListItem from '@mui/material/ImageListItem'
+import Link from '@mui/material/Link'
+import Stack from '@mui/material/Stack'
+import { useColorScheme } from '@mui/material/styles'
+import Tab from '@mui/material/Tab'
+import Tabs from '@mui/material/Tabs'
+import Toolbar from '@mui/material/Toolbar'
+import Tooltip from '@mui/material/Tooltip'
+import Typography from '@mui/material/Typography'
+import { useEffect, useState } from 'react'
+import { categories, formatPrice, products, type Category } from '../shared/catalog.ts'
 import { CartDialog } from './CartDialog.tsx'
-import { BagIcon, LogoMark, MoonIcon, SunIcon } from './Icons.tsx'
 import { photos } from './photos.ts'
-import { ProductArt } from './ProductArt.tsx'
-import { ProductImage } from './ProductImage.tsx'
-import { Stepper } from './Stepper.tsx'
+import { ProductCard } from './ProductCard.tsx'
+import { barColor } from './theme.ts'
 import { useCart } from './useCart.ts'
-import { useTheme } from './useTheme.ts'
 
 type Filter = Category | 'Все'
 
 const filters: Filter[] = ['Все', ...categories]
 
-// Цветовой акцент карточки по категории, цвета заданы в index.css.
-const tones: Record<Category, string> = {
-  Шейкеры: 'brick',
-  Инструменты: 'brass',
-  Бокалы: 'teal',
-  Наборы: 'plum',
-}
+// Фото на первом экране: берутся из тех же товаров, поэтому авторы уже указаны внизу.
+const heroPhotos = [
+  { id: 'cobbler-shaker', size: 2 },
+  { id: 'coupe-glasses', size: 1 },
+  { id: 'jigger', size: 1 },
+]
 
 const plural = new Intl.PluralRules('ru-RU')
 const itemWords: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'товар', few: 'товара' }
@@ -28,147 +53,170 @@ function countItems(count: number) {
   return `${count} ${itemWords[plural.select(count)] ?? 'товаров'}`
 }
 
-function ProductCard({ product, cart }: { product: Product; cart: ReturnType<typeof useCart> }) {
-  const quantity = cart.quantityOf(product.id)
+function ThemeToggle() {
+  const { mode, systemMode, setMode } = useColorScheme()
+  const resolved = (mode === 'system' ? systemMode : mode) ?? 'light'
+  const label = resolved === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'
+
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColor[resolved])
+  }, [resolved])
 
   return (
-    <li className="card" data-tone={tones[product.category]}>
-      <div className="stage">
-        <ProductImage product={product} />
-      </div>
-      <div className="card-body">
-        <p className="eyebrow">{product.category}</p>
-        <h3>{product.name}</h3>
-        <p className="description">{product.description}</p>
-        <div className="card-footer">
-          <p className="price">{formatPrice(product.price)}</p>
-          {quantity ? (
-            <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
-          ) : (
-            <button type="button" className="button primary" onClick={() => cart.setQuantity(product.id, 1)} aria-label={`В корзину: ${product.name}`}>
-              В корзину
-            </button>
-          )}
-        </div>
-      </div>
-    </li>
+    <Tooltip title={label}>
+      <IconButton color="inherit" onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')} aria-label={label}>
+        {resolved === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+      </IconButton>
+    </Tooltip>
   )
 }
 
 function App() {
   const cart = useCart()
-  const { theme, toggle } = useTheme()
   const [filter, setFilter] = useState<Filter>('Все')
   const [cartOpen, setCartOpen] = useState(false)
 
   const visible = filter === 'Все' ? products : products.filter((product) => product.category === filter)
-  const themeLabel = theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'
 
   return (
     <>
-      <header className="topbar">
-        <div className="container topbar-row">
-          <a className="logo" href="/">
-            <LogoMark />
-            <span>Old Bricks Bar</span>
-          </a>
-          <div className="topbar-actions">
-            <button type="button" className="icon-button" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
-              {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-            </button>
-            <button type="button" className="cart-button" onClick={() => setCartOpen(true)} aria-label={`Корзина: ${countItems(cart.count)}`}>
-              <BagIcon />
-              <span className="cart-label">Корзина</span>
-              {cart.count > 0 && <span className="badge">{cart.count}</span>}
-            </button>
-          </div>
-        </div>
-      </header>
+      <AppBar position="sticky">
+        <Container maxWidth="lg" disableGutters>
+          <Toolbar>
+            <LocalBarIcon sx={{ mr: 1.5 }} />
+            <Typography variant="h6" component="a" href="/" noWrap sx={{ flexGrow: 1, color: 'inherit', textDecoration: 'none' }}>
+              Old Bricks Bar
+            </Typography>
+            <ThemeToggle />
+            <IconButton color="inherit" edge="end" onClick={() => setCartOpen(true)} aria-label={`Корзина: ${countItems(cart.count)}`}>
+              <Badge badgeContent={cart.count} color="secondary">
+                <ShoppingCartIcon />
+              </Badge>
+            </IconButton>
+          </Toolbar>
+        </Container>
+      </AppBar>
 
       <main>
-        <section className="hero container">
-          <p className="eyebrow">Домашний бар</p>
-          <h1>
-            Смешивайте <em>как за стойкой</em>
-          </h1>
-          <p className="lead">Шейкеры, инструменты, бокалы и готовые наборы для коктейлей дома.</p>
-          <a className="button primary" href="#catalog">
-            Смотреть каталог
-          </a>
-          <ul className="perks">
-            <li>Оплата при получении</li>
-            <li>Подтверждаем заказ по телефону</li>
-          </ul>
-          <div className="hero-art" aria-hidden="true">
-            <div className="tile" data-tone="brick">
-              <ProductArt kind="cobbler" />
-            </div>
-            <div className="tile" data-tone="teal">
-              <ProductArt kind="coupe" />
-            </div>
-            <div className="tile" data-tone="brass">
-              <ProductArt kind="jigger" />
-            </div>
-          </div>
-        </section>
+        <Container maxWidth="lg" sx={{ py: { xs: 4, md: 8 } }}>
+          <Grid container spacing={4} sx={{ alignItems: 'center' }}>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <Typography variant="overline" color="primary">
+                Домашний бар
+              </Typography>
+              <Typography variant="h3" component="h1" sx={{ fontSize: { xs: '2.125rem', sm: '3rem' } }}>
+                Смешивайте как за стойкой
+              </Typography>
+              <Typography variant="h6" component="p" color="text.secondary" sx={{ mt: 2, fontWeight: 400, fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>
+                Шейкеры, инструменты, бокалы и готовые наборы для коктейлей дома.
+              </Typography>
+              <Button variant="contained" size="large" href="#catalog" sx={{ mt: 3 }}>
+                Смотреть каталог
+              </Button>
+              <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap', mt: 3 }}>
+                <Chip icon={<PaymentsIcon />} label="Оплата при получении" variant="outlined" />
+                <Chip icon={<PhoneIcon />} label="Подтверждаем заказ по телефону" variant="outlined" />
+              </Stack>
+            </Grid>
+            <Grid size={{ md: 6 }} sx={{ display: { xs: 'none', md: 'block' } }} aria-hidden="true">
+              <ImageList variant="quilted" cols={3} rowHeight={176} gap={8} sx={{ m: 0 }}>
+                {heroPhotos.map(({ id, size }) => (
+                  <ImageListItem key={id} cols={size} rows={size} sx={{ borderRadius: 1, overflow: 'hidden', boxShadow: 3 }}>
+                    <img src={photos[id]?.src} alt="" />
+                  </ImageListItem>
+                ))}
+              </ImageList>
+            </Grid>
+          </Grid>
+        </Container>
 
-        <section id="catalog" className="catalog" aria-labelledby="catalog-title">
-          <h2 id="catalog-title" className="container">
-            Каталог
-          </h2>
+        <Box component="section" id="catalog" aria-labelledby="catalog-title" sx={{ scrollMarginTop: { xs: 56, sm: 64 }, pb: 6 }}>
+          <Container maxWidth="lg">
+            <Typography id="catalog-title" variant="h5" component="h2" sx={{ pb: 1 }}>
+              Каталог
+            </Typography>
+          </Container>
 
-          <div className="filters">
-            <div className="container filters-row" role="group" aria-label="Категории">
-              {filters.map((item) => (
-                <button key={item} type="button" className="chip" aria-pressed={item === filter} onClick={() => setFilter(item)}>
-                  {item}
-                </button>
+          <Box sx={{ position: 'sticky', top: { xs: 56, sm: 64 }, zIndex: 'appBar', bgcolor: 'background.default', borderBottom: 1, borderColor: 'divider', mb: 2 }}>
+            <Container maxWidth="lg" disableGutters>
+              <Tabs value={filter} onChange={(_, value: Filter) => setFilter(value)} variant="scrollable" allowScrollButtonsMobile aria-label="Категории">
+                {filters.map((item) => (
+                  <Tab key={item} value={item} label={item} aria-controls="products" />
+                ))}
+              </Tabs>
+            </Container>
+          </Box>
+
+          <Container maxWidth="lg" id="products" role="tabpanel" sx={{ px: { xs: 1, sm: 3 } }}>
+            <Grid container spacing={{ xs: 1, sm: 2 }}>
+              {visible.map((product) => (
+                <Grid key={product.id} size={{ xs: 6, sm: 4, md: 3 }}>
+                  <ProductCard product={product} cart={cart} />
+                </Grid>
               ))}
-            </div>
-          </div>
-
-          <ul className="grid container">
-            {visible.map((product) => (
-              <ProductCard key={product.id} product={product} cart={cart} />
-            ))}
-          </ul>
-        </section>
+            </Grid>
+          </Container>
+        </Box>
       </main>
 
-      <footer className={cart.count > 0 ? 'has-cartbar' : undefined}>
-        <div className="container">
-          <p className="footer-title">The Old Bricks Bar</p>
-          <p>Товары и цены на сайте примерные, фотографии иллюстративные.</p>
-          <details className="credits">
-            <summary>Авторы фотографий</summary>
-            <p>Фото обрезаны под формат карточки.</p>
-            <ul>
-              {products.map((product) => {
-                const photo = photos[product.id]
-                return (
-                  photo && (
-                    <li key={product.id}>
-                      <a href={photo.source} target="_blank" rel="noreferrer">
-                        {product.name}
-                      </a>
-                      : {photo.author},{' '}
-                      <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-                        {photo.license}
-                      </a>
-                    </li>
+      {/* на телефоне оставляем место под плавающую кнопку корзины */}
+      <Box component="footer" sx={{ borderTop: 1, borderColor: 'divider', pt: 4, pb: { xs: cart.count > 0 ? 12 : 4, sm: 4 } }}>
+        <Container maxWidth="lg">
+          <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>
+            The Old Bricks Bar
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Товары и цены на сайте примерные, фотографии иллюстративные.
+          </Typography>
+          <Accordion variant="outlined" disableGutters>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />} id="credits-title" aria-controls="credits">
+              <Typography variant="body2">Авторы фотографий</Typography>
+            </AccordionSummary>
+            <AccordionDetails id="credits">
+              <Typography variant="body2" color="text.secondary">
+                Фото обрезаны под формат карточки.
+              </Typography>
+              <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, typography: 'body2', color: 'text.secondary' }}>
+                {products.map((product) => {
+                  const photo = photos[product.id]
+                  return (
+                    photo && (
+                      <li key={product.id}>
+                        <Link href={photo.source} target="_blank" rel="noreferrer">
+                          {product.name}
+                        </Link>
+                        : {photo.author},{' '}
+                        <Link href={photo.licenseUrl} target="_blank" rel="noreferrer">
+                          {photo.license}
+                        </Link>
+                      </li>
+                    )
                   )
-                )
-              })}
-            </ul>
-          </details>
-        </div>
-      </footer>
+                })}
+              </Box>
+            </AccordionDetails>
+          </Accordion>
+        </Container>
+      </Box>
 
       {cart.count > 0 && (
-        <button type="button" className="cartbar button primary" onClick={() => setCartOpen(true)}>
+        <Fab
+          variant="extended"
+          color="primary"
+          onClick={() => setCartOpen(true)}
+          sx={{
+            display: { xs: 'flex', sm: 'none' },
+            justifyContent: 'space-between',
+            position: 'fixed',
+            left: 16,
+            right: 16,
+            bottom: 'calc(12px + env(safe-area-inset-bottom))',
+            px: 3,
+          }}
+        >
           <span>{countItems(cart.count)}</span>
           <strong>{formatPrice(cart.total)}</strong>
-        </button>
+        </Fab>
       )}
 
       <CartDialog open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} />

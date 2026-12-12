@@ -1,7 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import CloseIcon from '@mui/icons-material/Close'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Drawer from '@mui/material/Drawer'
+import IconButton from '@mui/material/IconButton'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import ListItemText from '@mui/material/ListItemText'
+import Stack from '@mui/material/Stack'
+import { useTheme } from '@mui/material/styles'
+import TextField from '@mui/material/TextField'
+import Toolbar from '@mui/material/Toolbar'
+import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { useState, type FormEvent } from 'react'
 import { formatPrice } from '../shared/catalog.ts'
 import { parseOrder, type OrderRequest } from '../shared/order.ts'
-import { CloseIcon } from './Icons.tsx'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
 import type { useCart } from './useCart.ts'
@@ -13,17 +27,11 @@ interface Props {
 }
 
 export function CartDialog({ open, onClose, cart }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const theme = useTheme()
+  const wide = useMediaQuery(theme.breakpoints.up('sm'), { noSsr: true })
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [orderId, setOrderId] = useState<number | null>(null)
-
-  useEffect(() => {
-    const element = dialog.current
-    if (!element) return
-    if (open && !element.open) element.showModal()
-    if (!open && element.open) element.close()
-  }, [open])
 
   function close() {
     setOrderId(null)
@@ -70,82 +78,85 @@ export function CartDialog({ open, onClose, cart }: Props) {
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="cart"
-      aria-labelledby="cart-title"
+    <Drawer
+      // на телефоне корзина выезжает снизу, на широком экране — справа
+      anchor={wide ? 'right' : 'bottom'}
+      open={open}
       onClose={close}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) close()
+      // закрытая корзина остаётся в странице, чтобы набранные имя и телефон не пропадали
+      ModalProps={{ keepMounted: true }}
+      slotProps={{
+        paper: {
+          role: 'dialog',
+          'aria-modal': true,
+          'aria-labelledby': 'cart-title',
+          sx: { width: { sm: 440 }, maxHeight: { xs: '92dvh', sm: '100%' }, borderRadius: { xs: '16px 16px 0 0', sm: 0 } },
+        },
       }}
     >
-      <div className="cart-body">
-        <header className="cart-header">
-          <h2 id="cart-title">{orderId === null ? 'Корзина' : 'Заказ принят'}</h2>
-          <button type="button" className="icon-button" onClick={close} aria-label="Закрыть корзину">
-            <CloseIcon />
-          </button>
-        </header>
+      <Toolbar sx={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, bgcolor: 'inherit', backgroundImage: 'inherit' }}>
+        <Typography id="cart-title" variant="h6" component="h2" sx={{ flexGrow: 1 }}>
+          {orderId === null ? 'Корзина' : 'Заказ принят'}
+        </Typography>
+        <IconButton edge="end" onClick={close} aria-label="Закрыть корзину">
+          <CloseIcon />
+        </IconButton>
+      </Toolbar>
 
+      <Box sx={{ px: { xs: 2, sm: 3 }, pb: 'calc(24px + env(safe-area-inset-bottom))' }}>
         {orderId !== null ? (
-          <p role="status">
+          <Alert severity="success" role="status">
             Номер заказа — <strong>№ {orderId}</strong>. Мы позвоним, чтобы подтвердить его. Оплата при получении.
-          </p>
+          </Alert>
         ) : cart.lines.length === 0 ? (
-          <div className="empty">
-            <p className="muted">В корзине пока пусто.</p>
-            <button type="button" className="button primary" onClick={close}>
+          <Stack spacing={2} sx={{ alignItems: 'center', py: 4 }}>
+            <Typography color="text.secondary">В корзине пока пусто.</Typography>
+            <Button variant="contained" onClick={close}>
               Выбрать товары
-            </button>
-          </div>
+            </Button>
+          </Stack>
         ) : (
           <>
-            <ul className="cart-lines">
+            <List disablePadding>
               {cart.lines.map(({ product, quantity }) => (
-                <li key={product.id}>
-                  <div className="cart-thumb">
-                    <ProductImage product={product} />
-                  </div>
-                  <div className="cart-line-text">
-                    <p>{product.name}</p>
-                    <p className="muted">{formatPrice(product.price * quantity)}</p>
-                  </div>
+                <ListItem key={product.id} divider disableGutters sx={{ gap: 1.5 }}>
+                  <ProductImage product={product} sx={{ width: 56, height: 56, flexShrink: 0, borderRadius: 1, '@media (max-width: 359px)': { display: 'none' } }} />
+                  <ListItemText primary={product.name} secondary={formatPrice(product.price * quantity)} sx={{ minWidth: 0 }} />
                   <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
-                </li>
+                </ListItem>
               ))}
-            </ul>
+            </List>
 
-            <p className="total">
-              <span>Итого</span>
-              <strong>{formatPrice(cart.total)}</strong>
-            </p>
+            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', py: 2 }}>
+              <Typography variant="subtitle1">Итого</Typography>
+              <Typography variant="h5" component="strong">
+                {formatPrice(cart.total)}
+              </Typography>
+            </Stack>
 
-            <form className="checkout" onSubmit={submit} noValidate>
-              <label>
-                Имя
-                <input name="name" autoComplete="name" maxLength={80} required />
-              </label>
-              <label>
-                Телефон
-                <input name="phone" type="tel" autoComplete="tel" maxLength={30} placeholder="+7 700 000 00 00" required />
-              </label>
-              <label>
-                Комментарий
-                <textarea name="comment" rows={2} maxLength={500} />
-              </label>
-              {error && (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              )}
-              <button type="submit" className="button primary" disabled={sending}>
-                {sending ? 'Отправляем…' : 'Оформить заказ'}
-              </button>
-              <p className="muted small">Оформляя заказ, вы соглашаетесь на обработку имени и телефона для связи по нему.</p>
-            </form>
+            <Stack component="form" spacing={2} onSubmit={submit} noValidate>
+              <TextField name="name" label="Имя" autoComplete="name" required slotProps={{ htmlInput: { maxLength: 80 } }} />
+              <TextField
+                name="phone"
+                label="Телефон"
+                type="tel"
+                autoComplete="tel"
+                placeholder="+7 700 000 00 00"
+                required
+                slotProps={{ htmlInput: { maxLength: 30 } }}
+              />
+              <TextField name="comment" label="Комментарий" multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
+              {error && <Alert severity="error">{error}</Alert>}
+              <Button type="submit" variant="contained" size="large" loading={sending}>
+                Оформить заказ
+              </Button>
+              <Typography variant="caption" color="text.secondary">
+                Оформляя заказ, вы соглашаетесь на обработку имени и телефона для связи по нему.
+              </Typography>
+            </Stack>
           </>
         )}
-      </div>
-    </dialog>
+      </Box>
+    </Drawer>
   )
 }
