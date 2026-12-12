@@ -1,9 +1,6 @@
-import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart'
-import Button from '@mui/material/Button'
-import Card from '@mui/material/Card'
-import CardActions from '@mui/material/CardActions'
-import CardContent from '@mui/material/CardContent'
-import Typography from '@mui/material/Typography'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
+import { ShoppingCartIcon } from 'lucide-react'
 import { formatPrice, type Product } from '../shared/catalog.ts'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
@@ -13,38 +10,24 @@ export function ProductCard({ product, cart }: { product: Product; cart: ReturnT
   const quantity = cart.quantityOf(product.id)
 
   return (
-    <Card component="article" sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <ProductImage product={product} sx={{ aspectRatio: '1' }} />
-      <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', p: { xs: 1.25, sm: 2 }, pb: { xs: 0.5, sm: 1 } }}>
-        <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.6 }}>
-          {product.category}
-        </Typography>
-        <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 500, lineHeight: 1.35, fontSize: { xs: '0.9rem', sm: '1rem' } }}>
-          {product.name}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, display: { xs: 'none', sm: 'block' } }}>
-          {product.description}
-        </Typography>
-        <Typography variant="h6" component="p" sx={{ mt: 'auto', pt: 1, whiteSpace: 'nowrap' }}>
-          {formatPrice(product.price)}
-        </Typography>
+    <Card className="h-full gap-0 py-0">
+      <ProductImage product={product} className="aspect-square" />
+      <CardContent className="flex flex-1 flex-col gap-1 p-3 sm:p-4">
+        <p className="text-xs text-muted-foreground">{product.category}</p>
+        <h3 className="font-medium leading-snug">{product.name}</h3>
+        <p className="hidden text-muted-foreground sm:block">{product.description}</p>
+        <p className="mt-auto pt-2 text-lg font-semibold whitespace-nowrap">{formatPrice(product.price)}</p>
       </CardContent>
-      <CardActions sx={{ p: { xs: 1.25, sm: 2 }, pt: { xs: 0.5, sm: 0 }, display: 'block' }}>
+      <CardFooter className="block p-2 sm:p-3">
         {quantity ? (
           <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
         ) : (
-          <Button
-            variant="contained"
-            fullWidth
-            startIcon={<AddShoppingCartIcon sx={{ display: { xs: 'none', sm: 'block' } }} />}
-            onClick={() => cart.setQuantity(product.id, 1)}
-            aria-label={`В корзину: ${product.name}`}
-            sx={{ minHeight: 42 }}
-          >
+          <Button className="h-10 w-full" onClick={() => cart.setQuantity(product.id, 1)} aria-label={`В корзину: ${product.name}`}>
+            <ShoppingCartIcon data-icon="inline-start" />
             В корзину
           </Button>
         )}
-      </CardActions>
+      </CardFooter>
     </Card>
   )
 }

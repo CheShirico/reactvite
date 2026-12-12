@@ -1,24 +1,17 @@
-import CloseIcon from '@mui/icons-material/Close'
-import Alert from '@mui/material/Alert'
-import Box from '@mui/material/Box'
-import Button from '@mui/material/Button'
-import Drawer from '@mui/material/Drawer'
-import IconButton from '@mui/material/IconButton'
-import List from '@mui/material/List'
-import ListItem from '@mui/material/ListItem'
-import ListItemText from '@mui/material/ListItemText'
-import Stack from '@mui/material/Stack'
-import { useTheme } from '@mui/material/styles'
-import TextField from '@mui/material/TextField'
-import Toolbar from '@mui/material/Toolbar'
-import Typography from '@mui/material/Typography'
-import useMediaQuery from '@mui/material/useMediaQuery'
-import { useState, type FormEvent } from 'react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
+import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, XIcon } from 'lucide-react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { formatPrice } from '../shared/catalog.ts'
 import { parseOrder, type OrderRequest } from '../shared/order.ts'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
 import type { useCart } from './useCart.ts'
+import { useMediaQuery } from './useMediaQuery.ts'
 
 interface Props {
   open: boolean
@@ -26,9 +19,12 @@ interface Props {
   cart: ReturnType<typeof useCart>
 }
 
+const emptyContact = { name: '', phone: '', comment: '' }
+
 export function CartDialog({ open, onClose, cart }: Props) {
-  const theme = useTheme()
-  const wide = useMediaQuery(theme.breakpoints.up('sm'), { noSsr: true })
+  const wide = useMediaQuery('(min-width: 640px)')
+  // Набранные имя и телефон живут здесь: содержимое панели при закрытии удаляется из страницы.
+  const [contact, setContact] = useState(emptyContact)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [orderId, setOrderId] = useState<number | null>(null)
@@ -39,13 +35,19 @@ export function CartDialog({ open, onClose, cart }: Props) {
     onClose()
   }
 
+  function field(key: keyof typeof emptyContact) {
+    return {
+      id: `order-${key}`,
+      name: key,
+      value: contact[key],
+      onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setContact({ ...contact, [key]: event.target.value }),
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
     const order: OrderRequest = {
-      name: String(form.get('name') ?? ''),
-      phone: String(form.get('phone') ?? ''),
-      comment: String(form.get('comment') ?? ''),
+      ...contact,
       items: cart.lines.map(({ product, quantity }) => ({ id: product.id, quantity })),
     }
 
@@ -69,6 +71,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
         return
       }
       setOrderId(data.id)
+      setContact(emptyContact)
       cart.clear()
     } catch {
       setError('Нет связи с сервером, попробуйте ещё раз')
@@ -78,85 +81,96 @@ export function CartDialog({ open, onClose, cart }: Props) {
   }
 
   return (
-    <Drawer
-      // на телефоне корзина выезжает снизу, на широком экране — справа
-      anchor={wide ? 'right' : 'bottom'}
-      open={open}
-      onClose={close}
-      // закрытая корзина остаётся в странице, чтобы набранные имя и телефон не пропадали
-      ModalProps={{ keepMounted: true }}
-      slotProps={{
-        paper: {
-          role: 'dialog',
-          'aria-modal': true,
-          'aria-labelledby': 'cart-title',
-          sx: { width: { sm: 440 }, maxHeight: { xs: '92dvh', sm: '100%' }, borderRadius: { xs: '16px 16px 0 0', sm: 0 } },
-        },
-      }}
-    >
-      <Toolbar sx={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, bgcolor: 'inherit', backgroundImage: 'inherit' }}>
-        <Typography id="cart-title" variant="h6" component="h2" sx={{ flexGrow: 1 }}>
-          {orderId === null ? 'Корзина' : 'Заказ принят'}
-        </Typography>
-        <IconButton edge="end" onClick={close} aria-label="Закрыть корзину">
-          <CloseIcon />
-        </IconButton>
-      </Toolbar>
-
-      <Box sx={{ px: { xs: 2, sm: 3 }, pb: 'calc(24px + env(safe-area-inset-bottom))' }}>
-        {orderId !== null ? (
-          <Alert severity="success" role="status">
-            Номер заказа — <strong>№ {orderId}</strong>. Мы позвоним, чтобы подтвердить его. Оплата при получении.
-          </Alert>
-        ) : cart.lines.length === 0 ? (
-          <Stack spacing={2} sx={{ alignItems: 'center', py: 4 }}>
-            <Typography color="text.secondary">В корзине пока пусто.</Typography>
-            <Button variant="contained" onClick={close}>
-              Выбрать товары
+    <Sheet open={open} onOpenChange={(next) => !next && close()}>
+      <SheetContent
+        // на телефоне корзина выезжает снизу, на широком экране — справа
+        side={wide ? 'right' : 'bottom'}
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="gap-0 overflow-y-auto data-[side=bottom]:max-h-[92dvh] data-[side=bottom]:rounded-t-2xl data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+      >
+        <SheetHeader className="sticky top-0 z-10 flex-row items-center justify-between bg-popover">
+          <SheetTitle className="text-lg">{orderId === null ? 'Корзина' : 'Заказ принят'}</SheetTitle>
+          <SheetClose asChild>
+            <Button variant="ghost" size="icon-lg" aria-label="Закрыть корзину">
+              <XIcon />
             </Button>
-          </Stack>
-        ) : (
-          <>
-            <List disablePadding>
-              {cart.lines.map(({ product, quantity }) => (
-                <ListItem key={product.id} divider disableGutters sx={{ gap: 1.5 }}>
-                  <ProductImage product={product} sx={{ width: 56, height: 56, flexShrink: 0, borderRadius: 1, '@media (max-width: 359px)': { display: 'none' } }} />
-                  <ListItemText primary={product.name} secondary={formatPrice(product.price * quantity)} sx={{ minWidth: 0 }} />
-                  <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
-                </ListItem>
-              ))}
-            </List>
+          </SheetClose>
+        </SheetHeader>
 
-            <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', py: 2 }}>
-              <Typography variant="subtitle1">Итого</Typography>
-              <Typography variant="h5" component="strong">
-                {formatPrice(cart.total)}
-              </Typography>
-            </Stack>
-
-            <Stack component="form" spacing={2} onSubmit={submit} noValidate>
-              <TextField name="name" label="Имя" autoComplete="name" required slotProps={{ htmlInput: { maxLength: 80 } }} />
-              <TextField
-                name="phone"
-                label="Телефон"
-                type="tel"
-                autoComplete="tel"
-                placeholder="+7 700 000 00 00"
-                required
-                slotProps={{ htmlInput: { maxLength: 30 } }}
-              />
-              <TextField name="comment" label="Комментарий" multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
-              {error && <Alert severity="error">{error}</Alert>}
-              <Button type="submit" variant="contained" size="large" loading={sending}>
-                Оформить заказ
+        <div className="px-4 pb-[calc(24px+env(safe-area-inset-bottom))]">
+          {orderId !== null ? (
+            <Alert role="status">
+              <CircleCheckIcon />
+              <AlertDescription className="text-foreground">
+                Номер заказа — <strong>№ {orderId}</strong>. Мы позвоним, чтобы подтвердить его. Оплата при получении.
+              </AlertDescription>
+            </Alert>
+          ) : cart.lines.length === 0 ? (
+            <div className="flex flex-col items-center gap-4 py-8">
+              <p className="text-muted-foreground">В корзине пока пусто.</p>
+              <Button className="h-10 px-4" onClick={close}>
+                Выбрать товары
               </Button>
-              <Typography variant="caption" color="text.secondary">
-                Оформляя заказ, вы соглашаетесь на обработку имени и телефона для связи по нему.
-              </Typography>
-            </Stack>
-          </>
-        )}
-      </Box>
-    </Drawer>
+            </div>
+          ) : (
+            <>
+              <ul className="divide-y border-b">
+                {cart.lines.map(({ product, quantity }) => (
+                  <li key={product.id} className="flex items-center gap-3 py-3">
+                    <ProductImage product={product} className="size-14 shrink-0 rounded-lg max-[359px]:hidden" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium">{product.name}</p>
+                      <p className="text-muted-foreground">{formatPrice(product.price * quantity)}</p>
+                    </div>
+                    <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
+                  </li>
+                ))}
+              </ul>
+
+              <p className="flex items-center justify-between py-4 text-base">
+                <span>Итого</span>
+                <strong className="text-2xl font-semibold">{formatPrice(cart.total)}</strong>
+              </p>
+
+              {/* 16px в полях: iOS не увеличивает страницу при фокусе */}
+              <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="order-name">Имя</Label>
+                  <Input {...field('name')} className="h-11 text-base" autoComplete="name" maxLength={80} required />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="order-phone">Телефон</Label>
+                  <Input
+                    {...field('phone')}
+                    className="h-11 text-base"
+                    type="tel"
+                    autoComplete="tel"
+                    maxLength={30}
+                    placeholder="+7 700 000 00 00"
+                    required
+                  />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="order-comment">Комментарий</Label>
+                  <Textarea {...field('comment')} className="text-base" rows={2} maxLength={500} />
+                </div>
+                {error && (
+                  <Alert variant="destructive">
+                    <CircleAlertIcon />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+                <Button type="submit" className="h-11 text-base" disabled={sending}>
+                  {sending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}
+                  {sending ? 'Отправляем…' : 'Оформить заказ'}
+                </Button>
+                <p className="text-xs text-muted-foreground">Оформляя заказ, вы соглашаетесь на обработку имени и телефона для связи по нему.</p>
+              </form>
+            </>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }

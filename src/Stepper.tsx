@@ -1,8 +1,5 @@
-import AddIcon from '@mui/icons-material/Add'
-import RemoveIcon from '@mui/icons-material/Remove'
-import IconButton from '@mui/material/IconButton'
-import Stack from '@mui/material/Stack'
-import Typography from '@mui/material/Typography'
+import { Button } from '@/components/ui/button'
+import { MinusIcon, PlusIcon } from 'lucide-react'
 import { MAX_QUANTITY } from '../shared/order.ts'
 
 interface Props {
@@ -14,16 +11,20 @@ interface Props {
 /** Выбор количества: «− 1 +». */
 export function Stepper({ name, quantity, onChange }: Props) {
   return (
-    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, minHeight: 42, border: 1, borderColor: 'divider', borderRadius: 1 }}>
-      <IconButton color="primary" onClick={() => onChange(quantity - 1)} aria-label={`Убрать одну штуку: ${name}`}>
-        <RemoveIcon fontSize="small" />
-      </IconButton>
-      <Typography component="span" sx={{ minWidth: '2ch', textAlign: 'center', fontWeight: 500 }}>
-        {quantity}
-      </Typography>
-      <IconButton color="primary" onClick={() => onChange(quantity + 1)} disabled={quantity >= MAX_QUANTITY} aria-label={`Добавить одну штуку: ${name}`}>
-        <AddIcon fontSize="small" />
-      </IconButton>
-    </Stack>
+    <div className="flex h-10 shrink-0 items-center justify-between gap-1 rounded-lg border bg-background px-0.5">
+      <Button variant="ghost" size="icon-lg" onClick={() => onChange(quantity - 1)} aria-label={`Убрать одну штуку: ${name}`}>
+        <MinusIcon />
+      </Button>
+      <span className="min-w-[2ch] text-center font-medium tabular-nums">{quantity}</span>
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        onClick={() => onChange(quantity + 1)}
+        disabled={quantity >= MAX_QUANTITY}
+        aria-label={`Добавить одну штуку: ${name}`}
+      >
+        <PlusIcon />
+      </Button>
+    </div>
   )
 }
