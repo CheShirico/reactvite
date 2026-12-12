@@ -10,7 +10,7 @@ export default defineConfig({
       DB: bindings.d1({ id: '33b8700f-e792-4d6f-8a10-4b2e676bfaf2', name: 'old-bricks-shop' }),
     },
     assets: {
-      notFoundHandling: 'single-page-application',
+      notFoundHandling: '404-page',
       runWorkerFirst: ['/api/*'],
     },
     observability: {

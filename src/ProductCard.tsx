@@ -2,17 +2,24 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { ShoppingCartIcon } from 'lucide-react'
 import { formatPrice, type Product } from '../shared/catalog.ts'
+import { cardSizes } from './photos.ts'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
 import type { useCart } from './useCart.ts'
 
-export function ProductCard({ product, cart }: { product: Product; cart: ReturnType<typeof useCart> }) {
+interface Props {
+  product: Product
+  cart: ReturnType<typeof useCart>
+  priority?: 'high' | 'eager'
+}
+
+export function ProductCard({ product, cart, priority }: Props) {
   const quantity = cart.quantityOf(product.id)
 
   return (
     // на телефоне отступы меньше: в ряду две узкие карточки
     <Card className="h-full pt-0 [--card-spacing:--spacing(3)] sm:[--card-spacing:--spacing(5)]">
-      <ProductImage product={product} className="aspect-square" />
+      <ProductImage product={product} className="aspect-square" sizes={cardSizes} priority={priority} />
       <CardHeader>
         <CardDescription>{product.category}</CardDescription>
         <CardTitle>

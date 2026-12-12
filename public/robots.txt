@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://reactvite.cheshirico.workers.dev/sitemap.xml

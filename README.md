@@ -5,7 +5,10 @@ React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudfl
 ## Структура
 
 - `shared/catalog.ts` — товары и цены (поменяйте на свои)
-- `public/products/` и `src/photos.ts` — фото товаров и их авторы (сейчас это иллюстративные фото под свободными лицензиями)
+- `public/products/` и `src/photos.ts` — фото товаров и их авторы (сейчас это иллюстративные фото под свободными лицензиями). Для каждого фото нужны квадратные `<id>-360.webp`, `-540.webp`, `-640.webp`; оригиналы лежат в `photos-original/`
+- `public/robots.txt`, `sitemap.xml`, `llms.txt`, `canonical` в `index.html` — содержат адрес сайта, поменяйте при смене домена
+- `build/production-html.ts` — при сборке встраивает стили и создаёт заголовки безопасности (`_headers`)
+- `src/useWebMcp.ts` — инструменты для ИИ-агентов (WebMCP)
 - `shared/order.ts` — проверка заказа и расчёт суммы
 - `src/` — React-приложение
 - `worker/index.ts` — `POST /api/orders`

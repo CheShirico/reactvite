@@ -9,7 +9,9 @@ import { CartDialog } from './CartDialog.tsx'
 import { photos } from './photos.ts'
 import { ProductCard } from './ProductCard.tsx'
 import { useCart } from './useCart.ts'
+import { useMediaQuery } from './useMediaQuery.ts'
 import { useTheme } from './useTheme.ts'
+import { useWebMcp } from './useWebMcp.ts'
 
 type Filter = Category | 'Все'
 
@@ -17,9 +19,9 @@ const filters: Filter[] = ['Все', ...categories]
 
 // Фото на первом экране: берутся из тех же товаров, поэтому авторы уже указаны внизу.
 const heroPhotos = [
-  { id: 'cobbler-shaker', className: 'col-span-2 row-span-2' },
-  { id: 'coupe-glasses', className: '' },
-  { id: 'jigger', className: '' },
+  { id: 'cobbler-shaker', className: 'col-span-2 row-span-2', sizes: '(min-width: 1152px) 356px, 31vw' },
+  { id: 'coupe-glasses', className: '', sizes: '(min-width: 1152px) 176px, 16vw' },
+  { id: 'jigger', className: '', sizes: '(min-width: 1152px) 176px, 16vw' },
 ]
 
 const plural = new Intl.PluralRules('ru-RU')
@@ -36,6 +38,9 @@ function App() {
   const { theme, toggle } = useTheme()
   const [filter, setFilter] = useState<Filter>('Все')
   const [cartOpen, setCartOpen] = useState(false)
+  // на телефоне фото первого экрана не показываются, поэтому и не загружаются
+  const wide = useMediaQuery('(min-width: 768px)')
+  useWebMcp(cart, () => setCartOpen(true))
 
   const visible = filter === 'Все' ? products : products.filter((product) => product.category === filter)
   const themeLabel = theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'
@@ -84,9 +89,9 @@ function App() {
             </ul>
           </div>
           <div className="hidden aspect-3/2 grid-cols-3 grid-rows-2 gap-2 md:grid" aria-hidden="true">
-            {heroPhotos.map(({ id, className }) => (
+            {heroPhotos.map(({ id, className, sizes }) => (
               <div key={id} className={`relative overflow-hidden rounded-xl border bg-muted ${className}`}>
-                <img className="absolute inset-0 size-full object-cover" src={photos[id]?.src} alt="" />
+                {wide && <img className="absolute inset-0 size-full object-cover" fetchPriority={id === 'cobbler-shaker' ? 'high' : 'auto'} sizes={sizes} srcSet={photos[id]?.srcSet} src={photos[id]?.src} alt="" />}
               </div>
             ))}
           </div>
@@ -112,9 +117,9 @@ function App() {
             </div>
             <TabsContent value={filter} className={container}>
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-                {visible.map((product) => (
+                {visible.map((product, index) => (
                   <li key={product.id}>
-                    <ProductCard product={product} cart={cart} />
+                    <ProductCard product={product} cart={cart} priority={index === 0 ? 'high' : index === 1 ? 'eager' : undefined} />
                   </li>
                 ))}
               </ul>

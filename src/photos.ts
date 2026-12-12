@@ -1,4 +1,5 @@
-// Иллюстративные фото из открытых источников, файлы лежат в public/products/.
+// Иллюстративные фото из открытых источников, в public/products/ лежат
+// квадратные WebP трёх размеров (оригиналы — в photos-original/).
 // Лицензии требуют указывать автора: список выводится внизу сайта.
 // Для товара без записи здесь показывается рисунок (ProductArt).
 
@@ -8,14 +9,19 @@ export interface Photo {
   license: string
   licenseUrl: string
   source: string
-  /** Какая часть кадра остаётся при обрезке (CSS object-position). */
-  position?: string
+  srcSet: string
 }
+
+const widths = [360, 540, 640]
+
+/** Ширина фото в сетке каталога; та же строка стоит в preload в index.html. */
+export const cardSizes = '(min-width: 1152px) 264px, (min-width: 1024px) calc(25vw - 24px), (min-width: 640px) calc(33.3vw - 27px), calc(50vw - 20px)'
 
 function photo(id: string, author: string, license: 'BY 2.0' | 'BY 4.0' | 'BY-SA 2.0' | 'BY-SA 3.0' | 'BY-SA 4.0', source: string): Photo {
   const [kind, version] = license.split(' ')
   return {
-    src: `/products/${id}.jpg`,
+    src: `/products/${id}-360.webp`,
+    srcSet: widths.map((width) => `/products/${id}-${width}.webp ${width}w`).join(', '),
     author,
     license: `CC ${license}`,
     licenseUrl: `https://creativecommons.org/licenses/${kind.toLowerCase()}/${version}/`,

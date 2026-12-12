@@ -44,8 +44,15 @@ export function CartDialog({ open, onClose, cart }: Props) {
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    const result = sendOrder()
+    // если форму заполнял ИИ-агент (WebMCP), ему нужен ответ о результате
+    const native = event.nativeEvent as SubmitEvent & { agentInvoked?: boolean; respondWith?: (response: Promise<string>) => void }
+    if (native.agentInvoked) native.respondWith?.(result)
+  }
+
+  async function sendOrder(): Promise<string> {
     const order: OrderRequest = {
       ...contact,
       items: cart.lines.map(({ product, quantity }) => ({ id: product.id, quantity })),
@@ -54,7 +61,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
     const checked = parseOrder(order)
     if (!checked.ok) {
       setError(checked.error)
-      return
+      return checked.error
     }
 
     setSending(true)
@@ -67,14 +74,18 @@ export function CartDialog({ open, onClose, cart }: Props) {
       })
       const data: { id?: number; error?: string } = await response.json()
       if (!response.ok || data.id === undefined) {
-        setError(data.error ?? 'Не удалось отправить заказ')
-        return
+        const message = data.error ?? 'Не удалось отправить заказ'
+        setError(message)
+        return message
       }
       setOrderId(data.id)
       setContact(emptyContact)
       cart.clear()
+      return `Заказ № ${data.id} принят`
     } catch {
-      setError('Нет связи с сервером, попробуйте ещё раз')
+      const message = 'Нет связи с сервером, попробуйте ещё раз'
+      setError(message)
+      return message
     } finally {
       setSending(false)
     }
@@ -118,7 +129,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
               <ul className="divide-y border-b">
                 {cart.lines.map(({ product, quantity }) => (
                   <li key={product.id} className="flex items-center gap-3 py-3">
-                    <ProductImage product={product} className="size-14 shrink-0 rounded-lg max-[359px]:hidden" />
+                    <ProductImage product={product} className="size-14 shrink-0 rounded-lg max-[359px]:hidden" sizes="56px" />
                     <div className="min-w-0 flex-1">
                       <p className="font-medium">{product.name}</p>
                       <p className="text-muted-foreground">{formatPrice(product.price * quantity)}</p>
@@ -133,16 +144,23 @@ export function CartDialog({ open, onClose, cart }: Props) {
                 <strong className="text-2xl font-semibold">{formatPrice(cart.total)}</strong>
               </p>
 
-              <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+              <form
+                className="flex flex-col gap-4"
+                onSubmit={submit}
+                noValidate
+                toolname="place_order"
+                tooldescription="Оформить заказ на товары из корзины. Отправку подтверждает покупатель кнопкой «Оформить заказ»."
+              >
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="order-name">Имя</Label>
-                  <Input {...field('name')} autoComplete="name" maxLength={80} required />
+                  <Input {...field('name')} toolparamdescription="Имя покупателя" autoComplete="name" maxLength={80} required />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="order-phone">Телефон</Label>
                   <Input
                     {...field('phone')}
                     type="tel"
+                    toolparamdescription="Телефон для подтверждения заказа, например +7 700 000 00 00"
                     autoComplete="tel"
                     maxLength={30}
                     placeholder="+7 700 000 00 00"
@@ -151,7 +169,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="order-comment">Комментарий</Label>
-                  <Textarea {...field('comment')} rows={2} maxLength={500} />
+                  <Textarea {...field('comment')} toolparamdescription="Необязательный комментарий к заказу" rows={2} maxLength={500} />
                 </div>
                 {error && (
                   <Alert variant="destructive">
