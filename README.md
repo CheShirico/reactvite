@@ -1,6 +1,6 @@
 # The Old Bricks Bar — магазин барных аксессуаров
 
-React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/), интерфейс на [shadcn/ui](https://ui.shadcn.com/) и Tailwind CSS (цвета темы — в `src/index.css`, компоненты — в `src/components/ui/`). Каталог и корзина работают в браузере, заказы принимает Worker и сохраняет в базу Cloudflare D1. Оплата — при получении.
+React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/), интерфейс на [shadcn/ui](https://ui.shadcn.com/) и Tailwind CSS (цвета темы — в `src/index.css`, компоненты — в `src/components/ui/`, классический стиль Vega). Каталог и корзина работают в браузере, заказы принимает Worker и сохраняет в базу Cloudflare D1. Оплата — при получении.
 
 ## Структура
 

@@ -51,10 +51,10 @@ function App() {
             Old Bricks Bar
           </a>
           <div className="flex gap-2">
-            <Button variant="outline" size="icon" className="size-10" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
+            <Button variant="outline" size="icon" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </Button>
-            <Button variant="outline" className="relative h-10 min-w-10" onClick={() => setCartOpen(true)} aria-label={`Корзина: ${countItems(cart.count)}`}>
+            <Button variant="outline" className="relative min-w-9" onClick={() => setCartOpen(true)} aria-label={`Корзина: ${countItems(cart.count)}`}>
               <ShoppingCartIcon />
               <span className="hidden sm:inline">Корзина</span>
               {cart.count > 0 && <Badge className="absolute -top-1.5 -right-1.5 min-w-5 justify-center px-1">{cart.count}</Badge>}
@@ -69,7 +69,7 @@ function App() {
             <Badge variant="secondary">Домашний бар</Badge>
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Смешивайте как за стойкой</h1>
             <p className="max-w-md text-lg text-muted-foreground">Шейкеры, инструменты, бокалы и готовые наборы для коктейлей дома.</p>
-            <Button asChild className="mt-2 h-11 px-6 text-base">
+            <Button asChild size="lg" className="mt-2">
               <a href="#catalog">Смотреть каталог</a>
             </Button>
             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
@@ -100,9 +100,9 @@ function App() {
             <div className="sticky top-16 z-30 bg-background py-3">
               <div className={container}>
                 <div className="overflow-x-auto [scrollbar-width:none]">
-                  <TabsList className="group-data-horizontal/tabs:h-11" aria-label="Категории">
+                  <TabsList aria-label="Категории">
                     {filters.map((item) => (
-                      <TabsTrigger key={item} value={item} className="px-3.5">
+                      <TabsTrigger key={item} value={item}>
                         {item}
                       </TabsTrigger>
                     ))}
@@ -124,7 +124,7 @@ function App() {
       </main>
 
       {/* на телефоне оставляем место под плавающую кнопку корзины */}
-      <footer className={`border-t pt-8 ${cart.count > 0 ? 'pb-24 sm:pb-8' : 'pb-8'}`}>
+      <footer className={`border-t pt-8 ${cart.count > 0 ? 'pb-20 sm:pb-8' : 'pb-8'}`}>
         <div className={container}>
           <p className="font-medium">The Old Bricks Bar</p>
           <p className="text-sm text-muted-foreground">Товары и цены на сайте примерные, фотографии иллюстративные.</p>
@@ -159,7 +159,8 @@ function App() {
 
       {cart.count > 0 && (
         <Button
-          className="fixed inset-x-4 bottom-[calc(12px+env(safe-area-inset-bottom))] z-30 h-14 justify-between rounded-xl px-6 text-base shadow-lg sm:hidden"
+          size="lg"
+          className="fixed inset-x-4 bottom-[calc(12px+env(safe-area-inset-bottom))] z-30 justify-between px-4 shadow-lg sm:hidden"
           onClick={() => setCartOpen(true)}
         >
           <span>{countItems(cart.count)}</span>

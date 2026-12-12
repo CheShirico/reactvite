@@ -11,14 +11,14 @@ interface Props {
 /** Выбор количества: «− 1 +». */
 export function Stepper({ name, quantity, onChange }: Props) {
   return (
-    <div className="flex h-10 shrink-0 items-center justify-between gap-1 rounded-lg border bg-background px-0.5">
-      <Button variant="ghost" size="icon-lg" onClick={() => onChange(quantity - 1)} aria-label={`Убрать одну штуку: ${name}`}>
+    <div className="flex h-9 shrink-0 items-center justify-between gap-1 rounded-md border bg-background px-px shadow-xs">
+      <Button variant="ghost" size="icon-sm" onClick={() => onChange(quantity - 1)} aria-label={`Убрать одну штуку: ${name}`}>
         <MinusIcon />
       </Button>
       <span className="min-w-[2ch] text-center font-medium tabular-nums">{quantity}</span>
       <Button
         variant="ghost"
-        size="icon-lg"
+        size="icon-sm"
         onClick={() => onChange(quantity + 1)}
         disabled={quantity >= MAX_QUANTITY}
         aria-label={`Добавить одну штуку: ${name}`}

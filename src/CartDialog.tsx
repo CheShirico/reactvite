@@ -109,7 +109,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
           ) : cart.lines.length === 0 ? (
             <div className="flex flex-col items-center gap-4 py-8">
               <p className="text-muted-foreground">В корзине пока пусто.</p>
-              <Button className="h-10 px-4" onClick={close}>
+              <Button onClick={close}>
                 Выбрать товары
               </Button>
             </div>
@@ -133,17 +133,15 @@ export function CartDialog({ open, onClose, cart }: Props) {
                 <strong className="text-2xl font-semibold">{formatPrice(cart.total)}</strong>
               </p>
 
-              {/* 16px в полях: iOS не увеличивает страницу при фокусе */}
               <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="order-name">Имя</Label>
-                  <Input {...field('name')} className="h-11 text-base" autoComplete="name" maxLength={80} required />
+                  <Input {...field('name')} autoComplete="name" maxLength={80} required />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="order-phone">Телефон</Label>
                   <Input
                     {...field('phone')}
-                    className="h-11 text-base"
                     type="tel"
                     autoComplete="tel"
                     maxLength={30}
@@ -153,7 +151,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="order-comment">Комментарий</Label>
-                  <Textarea {...field('comment')} className="text-base" rows={2} maxLength={500} />
+                  <Textarea {...field('comment')} rows={2} maxLength={500} />
                 </div>
                 {error && (
                   <Alert variant="destructive">
@@ -161,7 +159,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
                     <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 )}
-                <Button type="submit" className="h-11 text-base" disabled={sending}>
+                <Button type="submit" size="lg" disabled={sending}>
                   {sending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}
                   {sending ? 'Отправляем…' : 'Оформить заказ'}
                 </Button>

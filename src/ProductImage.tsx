@@ -8,7 +8,7 @@ export function ProductImage({ product, className }: { product: Product; classNa
   const photo = photos[product.id]
 
   return (
-    <div className={cn('relative grid place-items-center overflow-hidden bg-muted text-primary', className)}>
+    <div className={cn('relative grid place-items-center overflow-hidden bg-muted text-muted-foreground', className)}>
       {photo ? (
         <img
           className="absolute inset-0 size-full object-cover"
