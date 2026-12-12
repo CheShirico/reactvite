@@ -405,8 +405,10 @@ button:disabled {
 }
 
 .stage {
+  position: relative;
   display: grid;
   place-items: center;
+  overflow: hidden;
   aspect-ratio: 1;
   margin: 6px 6px 0;
   border-radius: calc(var(--radius) - 6px);
@@ -421,6 +423,15 @@ button:disabled {
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transition: transform 0.3s;
+}
+
+.product-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: transform 0.3s;
 }
 
@@ -506,6 +517,23 @@ footer {
 
 footer.has-cartbar {
   padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+
+.credits {
+  margin-top: 12px;
+  font-size: 0.8rem;
+}
+
+.credits summary {
+  cursor: pointer;
+}
+
+.credits ul {
+  margin-top: 8px;
+}
+
+.credits a {
+  color: inherit;
 }
 
 .footer-title {
@@ -597,6 +625,37 @@ footer.has-cartbar {
 
 .cart-lines .stepper {
   flex: none;
+}
+
+.cart-thumb {
+  /* цвет рисунка для товара без фото */
+  --tone: var(--tone-brass);
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.cart-thumb .product-art {
+  width: 80%;
+  height: 80%;
+}
+
+.cart-line-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* на узких телефонах название важнее миниатюры */
+@media (max-width: 359px) {
+  .cart-thumb {
+    display: none;
+  }
 }
 
 .total {
@@ -776,6 +835,10 @@ footer.has-cartbar {
 
   .card:hover .product-art {
     transform: scale(1.07) rotate(-3deg);
+  }
+
+  .card:hover .product-photo {
+    transform: scale(1.05);
   }
 }
 

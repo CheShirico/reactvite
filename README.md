@@ -5,6 +5,7 @@ React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudfl
 ## Структура
 
 - `shared/catalog.ts` — товары и цены (поменяйте на свои)
+- `public/products/` и `src/photos.ts` — фото товаров и их авторы (сейчас это иллюстративные фото под свободными лицензиями)
 - `shared/order.ts` — проверка заказа и расчёт суммы
 - `src/` — React-приложение
 - `worker/index.ts` — `POST /api/orders`

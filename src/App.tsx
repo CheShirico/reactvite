@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { categories, formatPrice, products, type Category, type Product } from '../shared/catalog.ts'
 import { CartDialog } from './CartDialog.tsx'
 import { BagIcon, LogoMark, MoonIcon, SunIcon } from './Icons.tsx'
+import { photos } from './photos.ts'
 import { ProductArt } from './ProductArt.tsx'
+import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
 import { useCart } from './useCart.ts'
 import { useTheme } from './useTheme.ts'
@@ -32,7 +34,7 @@ function ProductCard({ product, cart }: { product: Product; cart: ReturnType<typ
   return (
     <li className="card" data-tone={tones[product.category]}>
       <div className="stage">
-        <ProductArt kind={product.art} />
+        <ProductImage product={product} />
       </div>
       <div className="card-body">
         <p className="eyebrow">{product.category}</p>
@@ -136,7 +138,29 @@ function App() {
       <footer className={cart.count > 0 ? 'has-cartbar' : undefined}>
         <div className="container">
           <p className="footer-title">The Old Bricks Bar</p>
-          <p>Товары и цены на сайте примерные.</p>
+          <p>Товары и цены на сайте примерные, фотографии иллюстративные.</p>
+          <details className="credits">
+            <summary>Авторы фотографий</summary>
+            <p>Фото обрезаны под формат карточки.</p>
+            <ul>
+              {products.map((product) => {
+                const photo = photos[product.id]
+                return (
+                  photo && (
+                    <li key={product.id}>
+                      <a href={photo.source} target="_blank" rel="noreferrer">
+                        {product.name}
+                      </a>
+                      : {photo.author},{' '}
+                      <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
+                        {photo.license}
+                      </a>
+                    </li>
+                  )
+                )
+              })}
+            </ul>
+          </details>
         </div>
       </footer>
 

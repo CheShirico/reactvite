@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatPrice } from '../shared/catalog.ts'
 import { parseOrder, type OrderRequest } from '../shared/order.ts'
 import { CloseIcon } from './Icons.tsx'
+import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
 import type { useCart } from './useCart.ts'
 
@@ -102,7 +103,10 @@ export function CartDialog({ open, onClose, cart }: Props) {
             <ul className="cart-lines">
               {cart.lines.map(({ product, quantity }) => (
                 <li key={product.id}>
-                  <div>
+                  <div className="cart-thumb">
+                    <ProductImage product={product} />
+                  </div>
+                  <div className="cart-line-text">
                     <p>{product.name}</p>
                     <p className="muted">{formatPrice(product.price * quantity)}</p>
                   </div>
