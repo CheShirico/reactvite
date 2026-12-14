@@ -115,7 +115,7 @@ function App() {
             Каталог
           </h2>
           <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)} className="gap-0">
-            <div className="sticky top-16 z-30 bg-background py-3">
+            <div className="sticky top-16 z-30 bg-background/85 py-3 backdrop-blur">
               <div className={container}>
                 <div className="overflow-x-auto [scrollbar-width:none]">
                   <TabsList aria-label="Категории">

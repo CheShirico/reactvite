@@ -6,7 +6,7 @@ const STORAGE_KEY = 'old-bricks-theme'
 export type Theme = 'light' | 'dark'
 
 // Цвет панели браузера на телефоне, совпадает с --background в index.css.
-const barColor: Record<Theme, string> = { light: '#ffffff', dark: '#0a0a0a' }
+const barColor: Record<Theme, string> = { light: '#fbf8f5', dark: '#0f0c0b' }
 
 function savedTheme() {
   try {
