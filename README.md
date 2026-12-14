@@ -11,7 +11,8 @@ React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudfl
 - `src/useWebMcp.ts` — инструменты для ИИ-агентов (WebMCP)
 - `shared/order.ts` — проверка заказа и расчёт суммы
 - `src/` — React-приложение
-- `worker/index.ts` — `POST /api/orders`
+- `worker/index.ts` — `POST /api/orders` и `GET /api/products` (каталог для Telegram-бота)
+- `src/telegram.ts` — ссылки на Telegram-бота (проект `translaterbot`, отвечает о товарах и ценах)
 - `migrations/` — схема базы
 - `cloudflare.config.ts` — настройки Cloudflare Workers
 

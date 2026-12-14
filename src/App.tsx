@@ -2,12 +2,13 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { BanknoteIcon, MartiniIcon, MoonIcon, PhoneIcon, ShoppingCartIcon, SunIcon } from 'lucide-react'
+import { BanknoteIcon, MartiniIcon, MessageCircleIcon, MoonIcon, PhoneIcon, ShoppingCartIcon, SunIcon } from 'lucide-react'
 import { useState } from 'react'
 import { categories, formatPrice, products, type Category } from '../shared/catalog.ts'
 import { CartDialog } from './CartDialog.tsx'
 import { photos } from './photos.ts'
 import { ProductCard } from './ProductCard.tsx'
+import { botUrl } from './telegram.ts'
 import { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 import { useTheme } from './useTheme.ts'
@@ -74,9 +75,17 @@ function App() {
             <Badge variant="secondary">Домашний бар</Badge>
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Смешивайте как за стойкой</h1>
             <p className="max-w-md text-lg text-muted-foreground">Шейкеры, инструменты, бокалы и готовые наборы для коктейлей дома.</p>
-            <Button asChild size="lg" className="mt-2">
-              <a href="#catalog">Смотреть каталог</a>
-            </Button>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button asChild size="lg">
+                <a href="#catalog">Смотреть каталог</a>
+              </Button>
+              <Button asChild size="lg" variant="outline">
+                <a href={botUrl()} target="_blank" rel="noreferrer">
+                  <MessageCircleIcon data-icon="inline-start" />
+                  Задать вопрос
+                </a>
+              </Button>
+            </div>
             <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
               <li className="flex items-center gap-2">
                 <BanknoteIcon className="size-4" />
@@ -133,6 +142,13 @@ function App() {
         <div className={container}>
           <p className="font-medium">The Old Bricks Bar</p>
           <p className="text-sm text-muted-foreground">Товары и цены на сайте примерные, фотографии иллюстративные.</p>
+          <p className="mt-1 text-sm">
+            Вопросы о товарах и ценах —{' '}
+            <a className="underline underline-offset-4" href={botUrl()} target="_blank" rel="noreferrer">
+              наш бот в Telegram
+            </a>
+            .
+          </p>
           <Accordion type="single" collapsible className="mt-3">
             <AccordionItem value="credits">
               <AccordionTrigger>Авторы фотографий</AccordionTrigger>

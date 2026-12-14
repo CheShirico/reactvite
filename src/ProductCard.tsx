@@ -1,10 +1,11 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { ShoppingCartIcon } from 'lucide-react'
+import { MessageCircleIcon, ShoppingCartIcon } from 'lucide-react'
 import { formatPrice, type Product } from '../shared/catalog.ts'
 import { cardSizes } from './photos.ts'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
+import { botUrl } from './telegram.ts'
 import type { useCart } from './useCart.ts'
 
 interface Props {
@@ -30,7 +31,7 @@ export function ProductCard({ product, cart, priority }: Props) {
       <CardContent className="mt-auto">
         <p className="text-lg font-semibold whitespace-nowrap">{formatPrice(product.price)}</p>
       </CardContent>
-      <CardFooter className="block">
+      <CardFooter className="flex-col gap-1">
         {quantity ? (
           <Stepper name={product.name} quantity={quantity} onChange={(next) => cart.setQuantity(product.id, next)} />
         ) : (
@@ -39,6 +40,12 @@ export function ProductCard({ product, cart, priority }: Props) {
             В корзину
           </Button>
         )}
+        <Button asChild variant="ghost" size="sm" className="w-full text-muted-foreground">
+          <a href={botUrl(product.id)} target="_blank" rel="noreferrer" aria-label={`Спросить в Telegram: ${product.name}`}>
+            <MessageCircleIcon data-icon="inline-start" />
+            Спросить
+          </a>
+        </Button>
       </CardFooter>
     </Card>
   )

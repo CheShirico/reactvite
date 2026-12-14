@@ -5,4 +5,5 @@
 ## Страницы
 
 - [Каталог](https://reactvite.cheshirico.workers.dev/#catalog): все товары с ценами
+- [Бот в Telegram](https://t.me/transLater_ruengkz_bot?start=shop): ответы о товарах и ценах
 - [Главная](https://reactvite.cheshirico.workers.dev/): о магазине и корзина

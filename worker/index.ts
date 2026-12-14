@@ -1,3 +1,4 @@
+import { products } from '../shared/catalog.ts'
 import { parseOrder } from '../shared/order.ts'
 
 const MAX_BODY_LENGTH = 10_000
@@ -43,6 +44,15 @@ async function createOrder(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request, env): Promise<Response> {
     const { pathname } = new URL(request.url)
+
+    // Каталог для Telegram-бота: те же товары и цены, что на сайте.
+    if (pathname === '/api/products') {
+      if (request.method !== 'GET') return error(405, 'Метод не поддерживается', { allow: 'GET' })
+      return Response.json(
+        { products: products.map(({ art: _art, ...product }) => product) },
+        { headers: { 'cache-control': 'public, max-age=60' } },
+      )
+    }
 
     if (pathname === '/api/orders') {
       if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
