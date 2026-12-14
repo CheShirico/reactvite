@@ -4,13 +4,16 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BanknoteIcon, MartiniIcon, MessageCircleIcon, MoonIcon, PhoneIcon, ShoppingCartIcon, SunIcon } from 'lucide-react'
 import { useState } from 'react'
-import { categories, formatPrice, products, type Category } from '../shared/catalog.ts'
+import { categories, formatPrice, products, type Category, type Product } from '../shared/catalog.ts'
+import { BotPanel } from './BotPanel.tsx'
 import { CartDialog } from './CartDialog.tsx'
+import { HowToOrder } from './HowToOrder.tsx'
 import { photos } from './photos.ts'
 import { ProductCard } from './ProductCard.tsx'
+import { ProductSheet } from './ProductSheet.tsx'
+import { SiteMenu, SiteNav } from './SiteNav.tsx'
 import { botUrl } from './telegram.ts'
 import { useCart } from './useCart.ts'
-import { useMediaQuery } from './useMediaQuery.ts'
 import { useTheme } from './useTheme.ts'
 import { useWebMcp } from './useWebMcp.ts'
 
@@ -20,9 +23,9 @@ const filters: Filter[] = ['Все', ...categories]
 
 // Фото на первом экране: берутся из тех же товаров, поэтому авторы уже указаны внизу.
 const heroPhotos = [
-  { id: 'cobbler-shaker', className: 'col-span-2 row-span-2', sizes: '(min-width: 1152px) 356px, 31vw' },
-  { id: 'coupe-glasses', className: '', sizes: '(min-width: 1152px) 176px, 16vw' },
-  { id: 'jigger', className: '', sizes: '(min-width: 1152px) 176px, 16vw' },
+  { id: 'cobbler-shaker', className: 'col-span-2 row-span-2', sizes: '(min-width: 1152px) 356px, (min-width: 768px) 31vw, 63vw' },
+  { id: 'coupe-glasses', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
+  { id: 'jigger', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
 ]
 
 const plural = new Intl.PluralRules('ru-RU')
@@ -39,8 +42,7 @@ function App() {
   const { theme, toggle } = useTheme()
   const [filter, setFilter] = useState<Filter>('Все')
   const [cartOpen, setCartOpen] = useState(false)
-  // на телефоне фото первого экрана не показываются, поэтому и не загружаются
-  const wide = useMediaQuery('(min-width: 768px)')
+  const [selected, setSelected] = useState<Product | null>(null)
   useWebMcp(cart, () => setCartOpen(true))
 
   const visible = filter === 'Все' ? products : products.filter((product) => product.category === filter)
@@ -50,13 +52,14 @@ function App() {
     <>
       <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur">
         <div className={`${container} flex h-16 items-center justify-between gap-2`}>
-          <a className="flex min-w-0 items-center gap-2.5 font-semibold whitespace-nowrap" href="/">
+          <a className="flex min-w-0 items-center gap-2 font-semibold whitespace-nowrap sm:gap-2.5" href="/">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
               <MartiniIcon className="size-4.5" />
             </span>
-            Old Bricks Bar
+            <span className="truncate">Old Bricks Bar</span>
           </a>
-          <div className="flex gap-2">
+          <SiteNav />
+          <div className="flex gap-1.5 sm:gap-2">
             <Button variant="outline" size="icon" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
               {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </Button>
@@ -65,12 +68,13 @@ function App() {
               <span className="hidden sm:inline">Корзина</span>
               {cart.count > 0 && <Badge className="absolute -top-1.5 -right-1.5 min-w-5 justify-center px-1">{cart.count}</Badge>}
             </Button>
+            <SiteMenu />
           </div>
         </div>
       </header>
 
       <main>
-        <section className={`${container} grid items-center gap-8 py-10 md:grid-cols-2 md:py-20`}>
+        <section className={`${container} grid items-center gap-6 py-6 md:grid-cols-2 md:gap-8 md:py-20`}>
           <div className="flex flex-col items-start gap-4">
             <Badge variant="secondary">Домашний бар</Badge>
             <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Смешивайте как за стойкой</h1>
@@ -97,10 +101,10 @@ function App() {
               </li>
             </ul>
           </div>
-          <div className="hidden aspect-3/2 grid-cols-3 grid-rows-2 gap-2 md:grid" aria-hidden="true">
+          <div className="order-first grid aspect-3/2 grid-cols-3 grid-rows-2 gap-2 md:order-none" aria-hidden="true">
             {heroPhotos.map(({ id, className, sizes }) => (
               <div key={id} className={`relative overflow-hidden rounded-xl border bg-muted ${className}`}>
-                {wide && <img className="absolute inset-0 size-full object-cover" fetchPriority={id === 'cobbler-shaker' ? 'high' : 'auto'} sizes={sizes} srcSet={photos[id]?.srcSet} src={photos[id]?.src} alt="" />}
+                <img className="absolute inset-0 size-full object-cover" fetchPriority={id === 'cobbler-shaker' ? 'high' : 'auto'} sizes={sizes} srcSet={photos[id]?.srcSet} src={photos[id]?.src} alt="" />
               </div>
             ))}
           </div>
@@ -126,9 +130,9 @@ function App() {
             </div>
             <TabsContent value={filter} className={container}>
               <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-                {visible.map((product, index) => (
+                {visible.map((product) => (
                   <li key={product.id}>
-                    <ProductCard product={product} cart={cart} priority={index === 0 ? 'high' : index === 1 ? 'eager' : undefined} />
+                    <ProductCard product={product} cart={cart} onOpen={() => setSelected(product)} />
                   </li>
                 ))}
               </ul>
@@ -137,18 +141,14 @@ function App() {
         </section>
       </main>
 
+      <HowToOrder className={container} />
+      <BotPanel className={container} />
+
       {/* на телефоне оставляем место под плавающую кнопку корзины */}
       <footer className={`border-t pt-8 ${cart.count > 0 ? 'pb-20 sm:pb-8' : 'pb-8'}`}>
         <div className={container}>
           <p className="font-medium">The Old Bricks Bar</p>
           <p className="text-sm text-muted-foreground">Товары и цены на сайте примерные, фотографии иллюстративные.</p>
-          <p className="mt-1 text-sm">
-            Вопросы о товарах и ценах —{' '}
-            <a className="underline underline-offset-4" href={botUrl()} target="_blank" rel="noreferrer">
-              наш бот в Telegram
-            </a>
-            .
-          </p>
           <Accordion type="single" collapsible className="mt-3">
             <AccordionItem value="credits">
               <AccordionTrigger>Авторы фотографий</AccordionTrigger>
@@ -188,6 +188,16 @@ function App() {
           <strong>{formatPrice(cart.total)}</strong>
         </Button>
       )}
+
+      <ProductSheet
+        product={selected}
+        cart={cart}
+        onClose={() => setSelected(null)}
+        onOpenCart={() => {
+          setSelected(null)
+          setCartOpen(true)
+        }}
+      />
 
       <CartDialog open={cartOpen} onClose={() => setCartOpen(false)} cart={cart} />
     </>
