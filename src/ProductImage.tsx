@@ -29,7 +29,7 @@ export function ProductImage({ product, className, sizes }: Props) {
           alt=""
         />
       ) : (
-        <ProductArt kind={product.art} />
+        product.art && <ProductArt kind={product.art} />
       )}
     </div>
   )

@@ -23,7 +23,7 @@ export function BotPanel({ className }: { className: string }) {
           </Button>
         </div>
 
-        <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-3">
           {categories.map((category) => (
             <nav key={category} aria-label={`${category} в боте`}>
               <h3 className="mb-2 font-semibold">{category}</h3>

@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BanknoteIcon, MartiniIcon, MessageCircleIcon, MoonIcon, PhoneIcon, ShoppingCartIcon, SunIcon } from 'lucide-react'
 import { useState } from 'react'
 import { categories, formatPrice, products, type Category, type Product } from '../shared/catalog.ts'
+import { Backdrop } from './Backdrop.tsx'
 import { BotPanel } from './BotPanel.tsx'
 import { CartDialog } from './CartDialog.tsx'
 import { HowToOrder } from './HowToOrder.tsx'
@@ -21,11 +22,11 @@ type Filter = Category | 'Все'
 
 const filters: Filter[] = ['Все', ...categories]
 
-// Фото на первом экране: берутся из тех же товаров, поэтому авторы уже указаны внизу.
+// Товары на первом экране: все сняты в баре, позади них фото самого зала.
 const heroPhotos = [
   { id: 'cobbler-shaker', className: 'col-span-2 row-span-2', sizes: '(min-width: 1152px) 356px, (min-width: 768px) 31vw, 63vw' },
-  { id: 'coupe-glasses', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
-  { id: 'jigger', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
+  { id: 'cup-tall', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
+  { id: 'teapot', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
 ]
 
 const plural = new Intl.PluralRules('ru-RU')
@@ -74,41 +75,44 @@ function App() {
       </header>
 
       <main>
-        <section className={`${container} grid items-center gap-6 py-6 md:grid-cols-2 md:gap-8 md:py-20`}>
-          <div className="flex flex-col items-start gap-4">
-            <Badge variant="secondary">Домашний бар</Badge>
-            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Смешивайте как за стойкой</h1>
-            <p className="max-w-md text-lg text-muted-foreground">Шейкеры, инструменты, бокалы и готовые наборы для коктейлей дома.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button asChild size="lg">
-                <a href="#catalog">Смотреть каталог</a>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <a href={botUrl()} target="_blank" rel="noreferrer">
-                  <MessageCircleIcon data-icon="inline-start" />
-                  Задать вопрос
-                </a>
-              </Button>
-            </div>
-            <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
-              <li className="flex items-center gap-2">
-                <BanknoteIcon className="size-4" />
-                Оплата при получении
-              </li>
-              <li className="flex items-center gap-2">
-                <PhoneIcon className="size-4" />
-                Подтверждаем заказ по телефону
-              </li>
-            </ul>
-          </div>
-          <div className="order-first grid aspect-3/2 grid-cols-3 grid-rows-2 gap-2 md:order-none" aria-hidden="true">
-            {heroPhotos.map(({ id, className, sizes }) => (
-              <div key={id} className={`relative overflow-hidden rounded-xl border bg-muted ${className}`}>
-                <img className="absolute inset-0 size-full object-cover" fetchPriority={id === 'cobbler-shaker' ? 'high' : 'auto'} sizes={sizes} srcSet={photos[id]?.srcSet} src={photos[id]?.src} alt="" />
+        <div className="relative isolate">
+          <Backdrop name="bar" priority />
+          <section className={`${container} grid items-center gap-6 py-6 md:grid-cols-2 md:gap-8 md:py-20`}>
+            <div className="flex flex-col items-start gap-4">
+              <Badge variant="secondary">Домашний бар</Badge>
+              <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Смешивайте как за стойкой</h1>
+              <p className="max-w-md text-lg text-muted-foreground">Шейкеры, инструменты, бокалы, посуда и готовые наборы для коктейлей дома.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button asChild size="lg">
+                  <a href="#catalog">Смотреть каталог</a>
+                </Button>
+                <Button asChild size="lg" variant="outline">
+                  <a href={botUrl()} target="_blank" rel="noreferrer">
+                    <MessageCircleIcon data-icon="inline-start" />
+                    Задать вопрос
+                  </a>
+                </Button>
               </div>
-            ))}
-          </div>
-        </section>
+              <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                <li className="flex items-center gap-2">
+                  <BanknoteIcon className="size-4" />
+                  Оплата при получении
+                </li>
+                <li className="flex items-center gap-2">
+                  <PhoneIcon className="size-4" />
+                  Подтверждаем заказ по телефону
+                </li>
+              </ul>
+            </div>
+            <div className="order-first grid aspect-3/2 grid-cols-3 grid-rows-2 gap-2 md:order-none" aria-hidden="true">
+              {heroPhotos.map(({ id, className, sizes }) => (
+                <div key={id} className={`relative overflow-hidden rounded-xl border bg-muted ${className}`}>
+                  <img className="absolute inset-0 size-full object-cover" fetchPriority={id === 'cobbler-shaker' ? 'high' : 'auto'} sizes={sizes} srcSet={photos[id]?.srcSet} src={photos[id]?.src} alt="" />
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
 
         <section id="catalog" className="scroll-mt-16 pb-12" aria-labelledby="catalog-title">
           <h2 id="catalog-title" className={`${container} pb-1 text-2xl font-semibold tracking-tight`}>
@@ -148,7 +152,7 @@ function App() {
       <footer className={`border-t pt-8 ${cart.count > 0 ? 'pb-20 sm:pb-8' : 'pb-8'}`}>
         <div className={container}>
           <p className="font-medium">The Old Bricks Bar</p>
-          <p className="text-sm text-muted-foreground">Товары и цены на сайте примерные, фотографии иллюстративные.</p>
+          <p className="text-sm text-muted-foreground">Товары и цены на сайте примерные. Часть фотографий сделана в баре, остальные иллюстративные.</p>
           <Accordion type="single" collapsible className="mt-3">
             <AccordionItem value="credits">
               <AccordionTrigger>Авторы фотографий</AccordionTrigger>
@@ -156,16 +160,16 @@ function App() {
                 <p>Фото обрезаны под формат карточки.</p>
                 <ul className="list-disc pl-5">
                   {products.map((product) => {
-                    const photo = photos[product.id]
+                    const credit = photos[product.id]?.credit
                     return (
-                      photo && (
+                      credit && (
                         <li key={product.id}>
-                          <a href={photo.source} target="_blank" rel="noreferrer">
+                          <a href={credit.source} target="_blank" rel="noreferrer">
                             {product.name}
                           </a>
-                          : {photo.author},{' '}
-                          <a href={photo.licenseUrl} target="_blank" rel="noreferrer">
-                            {photo.license}
+                          : {credit.author},{' '}
+                          <a href={credit.licenseUrl} target="_blank" rel="noreferrer">
+                            {credit.license}
                           </a>
                         </li>
                       )

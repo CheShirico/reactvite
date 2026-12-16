@@ -43,7 +43,7 @@ export function ProductSheet({ product, cart, onClose, onOpenCart }: Props) {
         </SheetHeader>
 
         <div className="flex flex-col gap-4 px-4 pb-[calc(24px+env(safe-area-inset-bottom))]">
-          <ProductImage product={shown} className="aspect-4/3 shrink-0 rounded-xl sm:aspect-square" sizes="(min-width: 640px) 416px, calc(100vw - 32px)" />
+          <ProductImage product={shown} className="aspect-square shrink-0 rounded-xl" sizes="(min-width: 640px) 416px, calc(100vw - 32px)" />
           <div className="flex flex-col gap-1">
             <p className="text-muted-foreground">{shown.category}</p>
             <SheetDescription className="text-base text-foreground">{shown.description}</SheetDescription>

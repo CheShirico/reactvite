@@ -1,14 +1,19 @@
 /*
- * Фон бара: кирпичная стена и тёплый свет двух ламп.
- * Всё нарисовано стилями, без картинок по сети; слои неподвижны и не мешают нажатиям.
+ * Фон бара: кирпичная стена и тёплый свет двух ламп (нарисованы стилями),
+ * а позади первого экрана и раздела заказа — фото самого зала. Слои не мешают нажатиям.
  */
 :root {
+  /* на светлой теме фото высветляется до тёплой дымки, чтобы тёмный текст читался */
+  --photo-opacity: 0.16;
+  --photo-filter: brightness(1.8) sepia(0.4) contrast(0.85);
   --wall-brick: rgb(173 63 36 / 0.055);
   --wall-lit: rgb(196 92 36 / 0.11);
   --wall-glow: rgb(255 176 92 / 0.2);
 }
 
 .dark {
+  --photo-opacity: 0.48;
+  --photo-filter: none;
   --wall-brick: rgb(196 92 66 / 0.11);
   --wall-lit: rgb(232 128 72 / 0.24);
   --wall-glow: rgb(255 164 84 / 0.11);
@@ -40,4 +45,44 @@ body::after {
   background:
     radial-gradient(38% 34% at 16% 0%, var(--wall-glow), transparent 100%),
     radial-gradient(38% 34% at 84% 0%, var(--wall-glow), transparent 100%);
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: var(--photo-opacity);
+  -webkit-mask-image: linear-gradient(#000 60%, transparent);
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: var(--photo-filter);
+}
+
+/* слева, под заголовком и текстом, фото тише: лампы не мешают читать */
+.backdrop-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--background) 60%, transparent), transparent 65%);
+}
+
+/* в середине страницы растворяется и сверху; стена с постерами темнее зала */
+.backdrop-wall {
+  -webkit-mask-image: linear-gradient(transparent, #000 20%, #000 75%, transparent);
+  mask-image: linear-gradient(transparent, #000 20%, #000 75%, transparent);
+}
+
+.dark .backdrop-wall {
+  opacity: 0.75;
+}
+
+.dark .backdrop-wall img {
+  filter: brightness(1.35);
 }

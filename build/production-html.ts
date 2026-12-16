@@ -59,6 +59,9 @@ export function productionHtml(): Plugin {
 
 /products/*
   Cache-Control: public, max-age=604800
+
+/bg/*
+  Cache-Control: public, max-age=604800
 `,
         })
       },

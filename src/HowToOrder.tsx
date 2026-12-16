@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ClockIcon, MapPinIcon, PhoneIcon } from 'lucide-react'
+import { Backdrop } from './Backdrop.tsx'
 
 const steps = [
   { title: 'Выберите товары', text: 'Добавьте в корзину всё, что нужно для домашнего бара.' },
@@ -17,7 +18,8 @@ const hours = [
 
 export function HowToOrder({ className }: { className: string }) {
   return (
-    <section id="order" className="scroll-mt-16 border-t py-10" aria-labelledby="order-title">
+    <section id="order" className="relative isolate scroll-mt-16 border-t py-10 md:py-16" aria-labelledby="order-title">
+      <Backdrop name="wall" />
       <div className={className}>
         <h2 id="order-title" className="text-2xl font-semibold tracking-tight">
           Как заказать
@@ -25,7 +27,7 @@ export function HowToOrder({ className }: { className: string }) {
         <ol className="mt-4 grid gap-3 md:grid-cols-3">
           {steps.map((step, index) => (
             <li key={step.title}>
-              <Card className="h-full">
+              <Card className="h-full bg-card/80">
                 <CardHeader>
                   <span className="mb-2 grid size-8 place-items-center rounded-lg bg-primary font-semibold text-primary-foreground" aria-hidden="true">
                     {index + 1}
@@ -40,7 +42,7 @@ export function HowToOrder({ className }: { className: string }) {
           ))}
         </ol>
 
-        <Card className="mt-3">
+        <Card className="mt-3 bg-card/80">
           <CardContent className="grid gap-6 md:grid-cols-3">
             <div className="flex gap-3">
               <MapPinIcon className="mt-0.5 size-4 shrink-0 text-primary" />

@@ -4,11 +4,13 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Барные аксессуары: шейкеры, инструменты, бокалы и наборы." />
+    <meta name="description" content="Барные аксессуары: шейкеры, инструменты, бокалы, посуда и наборы." />
     <meta name="theme-color" content="#0f0c0b" />
     <link rel="canonical" href="https://reactvite.cheshirico.workers.dev/" />
-    <!-- главное фото первого экрана -->
-    <link rel="preload" as="image" fetchpriority="high" imagesizes="(min-width: 1152px) 356px, (min-width: 768px) 31vw, 63vw" imagesrcset="/products/cobbler-shaker-360.webp 360w, /products/cobbler-shaker-540.webp 540w, /products/cobbler-shaker-640.webp 640w" />
+    <!-- главные фото первого экрана: зал на фоне и крупная карточка -->
+    <link rel="preload" as="image" fetchpriority="high" media="(max-width: 767px)" href="/bg/bar-tall.webp" />
+    <link rel="preload" as="image" fetchpriority="high" media="(min-width: 768px)" href="/bg/bar-wide.webp" />
+    <link rel="preload" as="image" fetchpriority="high" imagesizes="(min-width: 1152px) 356px, (min-width: 768px) 31vw, 63vw" imagesrcset="/products/cobbler-shaker-bar-360.webp 360w, /products/cobbler-shaker-bar-540.webp 540w, /products/cobbler-shaker-bar-640.webp 640w" />
     <title>The Old Bricks Bar — барные аксессуары</title>
     <style>
       /* фон до загрузки стилей, чтобы тёмная тема не мигала белым */
