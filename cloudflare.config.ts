@@ -8,6 +8,11 @@ export default defineConfig({
     entrypoint,
     env: {
       DB: bindings.d1({ id: '33b8700f-e792-4d6f-8a10-4b2e676bfaf2', name: 'old-bricks-shop' }),
+      // локально модель тоже вызывается в Cloudflare: своей копии Workers AI нет
+      AI: bindings.ai({ dev: { remote: true } }),
+      // консультант тратит квоту Workers AI: не больше 5 вопросов в минуту с одного адреса и 30 со всех вместе
+      VISITOR_LIMIT: bindings.rateLimit({ namespace: '20261217', simple: { limit: 5, period: 60 } }),
+      TOTAL_LIMIT: bindings.rateLimit({ namespace: '20261218', simple: { limit: 30, period: 60 } }),
     },
     assets: {
       notFoundHandling: '404-page',

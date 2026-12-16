@@ -8,6 +8,7 @@ import { categories, formatPrice, products, type Category, type Product } from '
 import { Backdrop } from './Backdrop.tsx'
 import { BotPanel } from './BotPanel.tsx'
 import { CartDialog } from './CartDialog.tsx'
+import { Consultant } from './Consultant.tsx'
 import { HowToOrder } from './HowToOrder.tsx'
 import { photos } from './photos.ts'
 import { ProductCard } from './ProductCard.tsx'
@@ -148,8 +149,8 @@ function App() {
       <HowToOrder className={container} />
       <BotPanel className={container} />
 
-      {/* на телефоне оставляем место под плавающую кнопку корзины */}
-      <footer className={`border-t pt-8 ${cart.count > 0 ? 'pb-20 sm:pb-8' : 'pb-8'}`}>
+      {/* оставляем место под плавающие кнопки консультанта и корзины */}
+      <footer className={`border-t pt-8 ${cart.count > 0 ? 'pb-36 sm:pb-20' : 'pb-20'}`}>
         <div className={container}>
           <p className="font-medium">The Old Bricks Bar</p>
           <p className="text-sm text-muted-foreground">Товары и цены на сайте примерные. Часть фотографий сделана в баре, остальные иллюстративные.</p>
@@ -192,6 +193,9 @@ function App() {
           <strong>{formatPrice(cart.total)}</strong>
         </Button>
       )}
+
+      {/* на телефоне поднимается над кнопкой корзины */}
+      <Consultant className={cart.count > 0 ? 'bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-4' : 'bottom-[calc(12px+env(safe-area-inset-bottom))] sm:bottom-4'} />
 
       <ProductSheet
         product={selected}

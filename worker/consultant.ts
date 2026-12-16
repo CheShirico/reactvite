@@ -1,0 +1,84 @@
+// ИИ-консультант: модель сама решает, когда вызвать поиск по каталогу (function calling).
+import { categories } from '../shared/catalog.ts'
+import { FIND_PRODUCTS, runToolCall, type ConsultantReply, type ToolCallLog } from '../shared/search.ts'
+
+// Только эта модель: часть моделей Workers AI платные.
+const MODEL = '@cf/google/gemma-4-26b-a4b-it'
+/** Сколько раз подряд модель может просить функцию, прежде чем обязана ответить. */
+const MAX_TOOL_ROUNDS = 3
+
+const SYSTEM_PROMPT = [
+  'Ты консультант интернет-магазина барных аксессуаров The Old Bricks Bar. Отвечай по-русски, коротко и по делу, простым текстом без разметки. Предлагай не больше шести вариантов.',
+  'Прежде чем ответить о товаре, цене, наличии или подарке, обязательно вызови find_products, даже если уверен, что такого товара нет. Нет подходящей категории — вызывай без category.',
+  'Ты не знаешь, что есть в каталоге, пока не вызвал функцию. Прежде чем сказать, что товара нет, найди его по всему каталогу без category.',
+  'Названия, цены и наличие товаров бери только из ответа функции find_products. Не придумывай товары, цены, скидки и характеристики и не бери их из своих знаний.',
+  'Если функция ничего не нашла, прямо скажи, что таких товаров в каталоге нет.',
+  'Цены указаны в тенге (₸). На вопросы не о магазине отвечай, что помогаешь только с товарами магазина.',
+].join('\n')
+
+const tools = [
+  {
+    type: 'function' as const,
+    function: {
+      name: FIND_PRODUCTS,
+      description:
+        'Ищет товары в каталоге магазина. Вызывай всегда, когда покупатель спрашивает о товарах, ценах, наличии или подарке. Не вызывай для приветствий. Оба фильтра необязательны: без них вернёт весь каталог',
+      parameters: {
+        type: 'object',
+        properties: {
+          category: { type: 'string', enum: [...categories], description: 'Заполняй, только если покупатель сам назвал категорию или вид из неё (бокалы, шейкеры, наборы). Если спрашивает о конкретной вещи — не заполняй: она может лежать в неожиданной категории.' },
+          max_price: { type: 'number', description: 'Максимальная цена в тенге, включительно' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+]
+
+type Input = Ai_Cf_Google_Gemma_4_26B_A4B_It_Input
+export type ModelRunner = { run(model: typeof MODEL, input: Input): Promise<ChatCompletionsOutput> }
+
+export async function consult(ai: ModelRunner, question: string): Promise<ConsultantReply> {
+  const messages: Input['messages'] = [
+    { role: 'system', content: SYSTEM_PROMPT },
+    { role: 'user', content: question },
+  ]
+  const calls: ToolCallLog[] = []
+
+  for (let round = 0; ; round++) {
+    const mayCall = round < MAX_TOOL_ROUNDS
+    const output = await ai.run(MODEL, {
+      messages,
+      tools,
+      tool_choice: mayCall ? 'auto' : 'none',
+      temperature: 0,
+      max_completion_tokens: 1000,
+      // без рассуждений ответ быстрее и расходует меньше нейронов
+      chat_template_kwargs: { enable_thinking: false },
+    })
+
+    const message = output.choices?.[0]?.message
+    const requested = mayCall ? (message?.tool_calls ?? []).filter((call) => call.type === 'function') : []
+
+    if (requested.length === 0) {
+      const answer = message?.content?.trim()
+      if (!answer) throw new Error('Модель вернула пустой ответ')
+      return { answer, calls }
+    }
+
+    const results = requested.map((call) => ({ call, ...runToolCall(call.function.name, call.function.arguments) }))
+    messages.push({
+      role: 'assistant',
+      content: message?.content ?? '',
+      tool_calls: results.map(({ call, argumentsJson }) => ({
+        id: call.id,
+        type: 'function',
+        function: { name: call.function.name, arguments: argumentsJson },
+      })),
+    })
+    for (const { call, content, log } of results) {
+      messages.push({ role: 'tool', tool_call_id: call.id, content })
+      calls.push(log)
+    }
+  }
+}
