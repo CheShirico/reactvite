@@ -1,5 +1,6 @@
-// Поиск по каталогу, который вызывает ИИ-консультант, и проверка присланных им аргументов.
-import { categories, products, type Category, type Product } from './catalog.ts'
+// Функции, которые вызывает ИИ-консультант (поиск по каталогу, точное время, черновик заказа), и проверка присланных им аргументов.
+import { categories, formatPrice, products, type Category, type Product } from './catalog.ts'
+import { buildDraft, isDraftQuantity, MAX_DRAFT_QUANTITY, type OrderDraft } from './order.ts'
 
 export const MAX_QUESTION_LENGTH = 500
 
@@ -8,6 +9,8 @@ export const CONSULTANT_TIMEOUT_MS = 20_000
 export const CONSULTANT_TIMEOUT_MESSAGE = 'Консультант отвечает слишком долго, попробуйте ещё раз'
 
 export const FIND_PRODUCTS = 'find_products'
+export const GET_TIME = 'get_time'
+export const PREPARE_ORDER = 'prepare_order'
 
 /** Реплика прошлого разговора: её присылает Telegram-бот, чтобы консультант помнил, о чём речь. */
 export interface ChatTurn {
@@ -34,14 +37,18 @@ export function readHistory(value: unknown): ChatTurn[] | null {
 export interface ToolCallLog {
   name: string
   args: Record<string, unknown>
-  /** Сколько товаров вернул код. */
-  count: number
+  /** Сколько товаров вернул код (find_products). */
+  count?: number
+  /** Что вернул код, если это не товары (get_time, prepare_order). */
+  result?: string
   error?: string
 }
 
 export interface ConsultantReply {
   answer: string
   calls: ToolCallLog[]
+  /** Черновик заказа от prepare_order. Заказом он станет, только если покупатель нажмёт «Подтвердить». */
+  draft?: OrderDraft
 }
 
 export interface ToolCallResult {
@@ -50,6 +57,7 @@ export interface ToolCallResult {
   argumentsJson: string
   /** Ответ функции для модели. */
   content: string
+  draft?: OrderDraft
 }
 
 interface Filters {
@@ -61,6 +69,11 @@ export function findProducts({ category, maxPrice }: Filters): Product[] {
   return products.filter(
     (product) => (category === undefined || product.category === category) && (maxPrice === undefined || product.price <= maxPrice),
   )
+}
+
+/** Дата и время в Казахстане (вся страна живёт по UTC+5), например «четверг, 17 декабря 2026 г. в 16:46». */
+export function currentTime(now = new Date()): string {
+  return new Intl.DateTimeFormat('ru-RU', { timeZone: 'Asia/Almaty', dateStyle: 'full', timeStyle: 'short' }).format(now)
 }
 
 function readObject(raw: unknown): Record<string, unknown> | null {
@@ -98,19 +111,72 @@ function readFilters(args: Record<string, unknown>): Filters | string {
   return filters
 }
 
-export function runToolCall(name: string, raw: unknown): ToolCallResult {
-  const args = readObject(raw)
+// модель может изменить регистр, кавычки или «ё», но не само название
+const normalizeName = (name: string) => name.toLowerCase().replaceAll('ё', 'е').replace(/[«»„“”"']/g, '').replace(/\s+/g, ' ').trim()
+const productsByName = new Map(products.map((product) => [normalizeName(product.name), product]))
+
+/** Аргументы prepare_order: только названия и количество. Цену и сумму от модели не принимаем. */
+function readDraft(args: Record<string, unknown>): OrderDraft | string {
+  const extra = Object.keys(args).filter((key) => key !== 'items')
+  if (extra.length > 0) return `Неизвестные аргументы: ${extra.join(', ')}. Есть только items.`
+  if (!Array.isArray(args.items) || args.items.length === 0) return 'items должен быть непустым списком вида [{"name": "…", "quantity": 1}].'
+
+  const lines: { id: string; quantity: number }[] = []
+  for (const item of args.items as unknown[]) {
+    const line = typeof item === 'object' && item !== null ? (item as Record<string, unknown>) : {}
+    if (typeof line.name !== 'string') return 'У каждого товара должны быть name и quantity.'
+    const unknown = Object.keys(line).filter((key) => key !== 'name' && key !== 'quantity')
+    if (unknown.length > 0) return `Неизвестные поля товара: ${unknown.join(', ')}. Есть только name и quantity, цены и сумму считает магазин.`
+    const product = productsByName.get(normalizeName(line.name))
+    if (!product) return `Товара «${line.name}» в каталоге нет. Черновик не создан. Возьми точное название из ${FIND_PRODUCTS}.`
+    if (!isDraftQuantity(line.quantity)) {
+      return `Количество товара «${product.name}» должно быть целым числом от 1 до ${MAX_DRAFT_QUANTITY}. Черновик не создан.`
+    }
+    if (lines.some(({ id }) => id === product.id)) return `Товар «${product.name}» указан дважды. Объедини в одну строку. Черновик не создан.`
+    lines.push({ id: product.id, quantity: line.quantity })
+  }
+
+  const result = buildDraft(lines)
+  return result.ok ? result.draft : result.error
+}
+
+/** canOrder: черновик заказа доступен, только если спрашивающий умеет показать карточку с кнопками. */
+export function runToolCall(name: string, raw: unknown, now = new Date(), canOrder = false): ToolCallResult {
+  // у get_time нет аргументов, и модель может прислать вместо них пустую строку
+  const args = name === GET_TIME && (raw === '' || raw === undefined) ? {} : readObject(raw)
   // нечитаемые аргументы модели обратно не отправляем
   const argumentsJson = args === null ? '{}' : JSON.stringify(args)
 
   const fail = (error: string): ToolCallResult => ({
-    log: { name, args: args ?? {}, count: 0, error },
+    log: { name, args: args ?? {}, ...(name === FIND_PRODUCTS ? { count: 0 } : {}), error },
     argumentsJson,
     content: JSON.stringify({ error }),
   })
 
-  if (name !== FIND_PRODUCTS) return fail(`Функции ${name} нет, есть только ${FIND_PRODUCTS}.`)
+  const available = canOrder ? [FIND_PRODUCTS, GET_TIME, PREPARE_ORDER] : [FIND_PRODUCTS, GET_TIME]
+  if (!available.includes(name)) return fail(`Функции ${name} нет, есть только ${available.join(', ')}.`)
   if (args === null) return fail('Аргументы не читаются как JSON-объект и заменены на {}. Вызови функцию ещё раз с верными аргументами.')
+
+  if (name === GET_TIME) {
+    if (Object.keys(args).length > 0) return fail(`У ${GET_TIME} нет аргументов. Вызови её с {}.`)
+    const time = currentTime(now)
+    return { log: { name, args, result: time }, argumentsJson, content: JSON.stringify({ time, timezone: 'Казахстан, UTC+5' }) }
+  }
+
+  if (name === PREPARE_ORDER) {
+    const draft = readDraft(args)
+    if (typeof draft === 'string') return fail(draft)
+    return {
+      log: { name, args, result: `черновик на ${formatPrice(draft.total)}` },
+      argumentsJson,
+      draft,
+      content: JSON.stringify({
+        status: 'Это только черновик, заказ НЕ оформлен. Покупатель увидит карточку с кнопками «Подтвердить» и «Отменить».',
+        items: draft.items.map(({ name, price, quantity }) => ({ name, quantity, price_kzt: price })),
+        total_kzt: draft.total,
+      }),
+    }
+  }
 
   const filters = readFilters(args)
   if (typeof filters === 'string') return fail(filters)

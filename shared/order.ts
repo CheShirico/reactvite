@@ -1,6 +1,8 @@
 import { productsById } from './catalog.ts'
 
 export const MAX_QUANTITY = 99
+/** Сколько штук одного товара можно заказать через ИИ-консультанта. */
+export const MAX_DRAFT_QUANTITY = 20
 
 export interface OrderLine {
   id: string
@@ -67,4 +69,38 @@ export function parseOrder(body: unknown): OrderResult {
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
 
   return { ok: true, order: { name, phone, comment, items, total } }
+}
+
+/** Черновик заказа консультанта: то, что покупатель видит в карточке и подтверждает. */
+export interface OrderDraft {
+  items: ValidOrder['items']
+  total: number
+}
+
+export type DraftResult = { ok: true; draft: OrderDraft } | { ok: false; error: string }
+
+export function isDraftQuantity(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_DRAFT_QUANTITY
+}
+
+/**
+ * Собирает черновик из строк { id, quantity }: и для карточки, и заново при подтверждении.
+ * Названия и цены берёт только из каталога, всё остальное в строках не читает.
+ */
+export function buildDraft(lines: unknown): DraftResult {
+  if (!Array.isArray(lines) || lines.length === 0) return { ok: false, error: 'В заказе нет товаров' }
+
+  const items: ValidOrder['items'] = []
+  const seen = new Set<string>()
+
+  for (const line of lines as unknown[]) {
+    if (!isRecord(line) || typeof line.id !== 'string') return { ok: false, error: 'Некорректный товар' }
+    const product = productsById.get(line.id)
+    if (!product || seen.has(line.id)) return { ok: false, error: 'Некорректный товар' }
+    if (!isDraftQuantity(line.quantity)) return { ok: false, error: 'Некорректное количество' }
+    seen.add(line.id)
+    items.push({ id: product.id, name: product.name, price: product.price, quantity: line.quantity })
+  }
+
+  return { ok: true, draft: { items, total: items.reduce((sum, item) => sum + item.price * item.quantity, 0) } }
 }

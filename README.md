@@ -10,7 +10,7 @@ React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudfl
 - `build/production-html.ts` — при сборке встраивает стили и создаёт заголовки безопасности (`_headers`)
 - `src/useWebMcp.ts` — инструменты для ИИ-агентов (WebMCP)
 - `shared/order.ts` — проверка заказа и расчёт суммы
-- `worker/consultant.ts`, `shared/search.ts` и `src/Consultant.tsx` — ИИ-консультант: Workers AI (`@cf/google/gemma-4-26b-a4b-it`) сам вызывает поиск по каталогу. Локально модель тоже работает в Cloudflare, нужен вход в аккаунт. Частота ограничена в `cloudflare.config.ts`: 5 вопросов в минуту с адреса, 30 со всех
+- `worker/consultant.ts`, `shared/search.ts` и `src/Consultant.tsx` — ИИ-консультант: Workers AI (`@cf/google/gemma-4-26b-a4b-it`) сам вызывает поиск по каталогу (`find_products`) и точное время Казахстана (`get_time`), а на сайте ещё готовит черновик заказа (`prepare_order`). Заказ из черновика создаёт только кнопка «Подтвердить» (`POST /api/orders/confirm`): имя и телефон не спрашиваются, в базу ничего не пишется. Локально модель тоже работает в Cloudflare, нужен вход в аккаунт. Частота ограничена в `cloudflare.config.ts`: 5 вопросов в минуту с адреса, 30 со всех
 - `src/background.css` — фон: кирпичная стена и свет ламп; `src/Backdrop.tsx` и `public/bg/` — фото зала позади первого экрана и раздела заказа
 - `src/` — React-приложение
 - `worker/index.ts` — `POST /api/orders` и `GET /api/products` (каталог для Telegram-бота)
