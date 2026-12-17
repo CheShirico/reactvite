@@ -1,5 +1,5 @@
 import { products } from '../shared/catalog.ts'
-import { buildDraft, parseOrder } from '../shared/order.ts'
+import { buildDraft, parseOrder, type OrderDraft } from '../shared/order.ts'
 import { CONSULTANT_TIMEOUT_MESSAGE, MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
 import { consult } from './consultant.ts'
 
@@ -35,20 +35,32 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
   const read = await readJson(request)
   if ('failure' in read) return read.failure
 
-  const body = read.body as { question?: unknown; history?: unknown; user?: unknown; drafts?: unknown } | null
+  const body = read.body as { question?: unknown; history?: unknown; user?: unknown; drafts?: unknown; draft?: unknown } | null
   const question = typeof body?.question === 'string' ? body.question.trim() : ''
   if (!question) return error(400, 'Напишите вопрос')
   if (question.length > MAX_QUESTION_LENGTH) return error(400, `Вопрос не длиннее ${MAX_QUESTION_LENGTH} символов`)
 
+  // черновик заказа нужен только тому, кто покажет карточку с кнопками: сайт присылает drafts, Telegram-бот — нет
+  const canOrder = body?.drafts === true
+
   // Посетителя из интернета Cloudflare всегда помечает заголовком cf-connecting-ip. Запрос от Telegram-бота идёт
-  // по привязке Worker'ов без него: только такой запрос может прислать историю разговора и свой идентификатор.
+  // по привязке Worker'ов без него: только такой запрос может прислать свой идентификатор. Историю разговора
+  // присылают бот и сайт, когда собирает заказ: без неё не ответить на «добавь ещё один».
   const address = request.headers.get('cf-connecting-ip')
   let history: ReturnType<typeof readHistory> = []
   let visitor = address ?? 'local'
-  if (address === null) {
+  if (address === null || canOrder) {
     history = readHistory(body?.history)
     if (history === null) return error(400, 'Некорректная история разговора')
-    if (typeof body?.user === 'string' && body.user.length > 0 && body.user.length <= 64) visitor = `bot:${body.user}`
+  }
+  if (address === null && typeof body?.user === 'string' && body.user.length > 0 && body.user.length <= 64) visitor = `bot:${body.user}`
+
+  // что сейчас в черновике на сайте; цены и сумму всё равно берём из каталога
+  let draft: OrderDraft | undefined
+  if (canOrder && body?.draft !== undefined) {
+    const result = buildDraft(body.draft)
+    if (!result.ok) return error(400, result.error)
+    draft = result.draft
   }
 
   if (await overLimit(visitor, env)) {
@@ -56,29 +68,12 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
   }
 
   try {
-    // черновик заказа нужен только тому, кто покажет карточку с кнопками: сайт присылает drafts, Telegram-бот — нет
-    return Response.json(await consult(env.AI, question, history, body?.drafts === true))
+    return Response.json(await consult(env.AI, question, history, canOrder ? { draft } : undefined))
   } catch (cause) {
     console.error('Консультант не ответил', cause)
     if (cause instanceof Error && cause.name === 'TimeoutError') return error(504, CONSULTANT_TIMEOUT_MESSAGE)
     return error(502, 'Консультант сейчас не отвечает, попробуйте ещё раз')
   }
-}
-
-/**
- * Покупатель нажал «Подтвердить» на черновике консультанта. Состав проверяется и сумма считается заново.
- * Имя и телефон не спрашиваем и в базу ничего не пишем: номер видит только покупатель.
- */
-async function confirmDraft(request: Request): Promise<Response> {
-  const read = await readJson(request)
-  if ('failure' in read) return read.failure
-
-  const result = buildDraft((read.body as { items?: unknown } | null)?.items)
-  if (!result.ok) return error(400, result.error)
-
-  // буква отличает такие номера от номеров заказов из корзины
-  const number = `К-${100_000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900_000)}`
-  return Response.json({ number, total: result.draft.total }, { status: 201 })
 }
 
 // Тип ответа указан явно: без него типы Env из cloudflare.config.ts зацикливаются.
@@ -121,11 +116,6 @@ export default {
     if (pathname === '/api/consultant') {
       if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
       return askConsultant(request, env)
-    }
-
-    if (pathname === '/api/orders/confirm') {
-      if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
-      return confirmDraft(request)
     }
 
     if (pathname === '/api/orders') {

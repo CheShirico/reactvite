@@ -47,7 +47,7 @@ export interface ToolCallLog {
 export interface ConsultantReply {
   answer: string
   calls: ToolCallLog[]
-  /** Черновик заказа от prepare_order. Заказом он станет, только если покупатель нажмёт «Подтвердить». */
+  /** Черновик заказа от prepare_order. Заказом он станет, только если покупатель соберёт его, подтвердит и оформит в корзине. */
   draft?: OrderDraft
 }
 
@@ -128,11 +128,11 @@ function readDraft(args: Record<string, unknown>): OrderDraft | string {
     const unknown = Object.keys(line).filter((key) => key !== 'name' && key !== 'quantity')
     if (unknown.length > 0) return `Неизвестные поля товара: ${unknown.join(', ')}. Есть только name и quantity, цены и сумму считает магазин.`
     const product = productsByName.get(normalizeName(line.name))
-    if (!product) return `Товара «${line.name}» в каталоге нет. Черновик не создан. Возьми точное название из ${FIND_PRODUCTS}.`
+    if (!product) return `Товара «${line.name}» в каталоге нет. Новый черновик не создан. Возьми точное название из ${FIND_PRODUCTS}.`
     if (!isDraftQuantity(line.quantity)) {
-      return `Количество товара «${product.name}» должно быть целым числом от 1 до ${MAX_DRAFT_QUANTITY}. Черновик не создан.`
+      return `Количество товара «${product.name}» должно быть целым числом от 1 до ${MAX_DRAFT_QUANTITY}. Новый черновик не создан.`
     }
-    if (lines.some(({ id }) => id === product.id)) return `Товар «${product.name}» указан дважды. Объедини в одну строку. Черновик не создан.`
+    if (lines.some(({ id }) => id === product.id)) return `Товар «${product.name}» указан дважды. Объедини в одну строку. Новый черновик не создан.`
     lines.push({ id: product.id, quantity: line.quantity })
   }
 
@@ -171,7 +171,7 @@ export function runToolCall(name: string, raw: unknown, now = new Date(), canOrd
       argumentsJson,
       draft,
       content: JSON.stringify({
-        status: 'Это только черновик, заказ НЕ оформлен. Покупатель увидит карточку с кнопками «Подтвердить» и «Отменить».',
+        status: 'Это только черновик, заказ НЕ оформлен. Покупатель увидит карточку с кнопками «Собрать заказ» и «Отменить».',
         items: draft.items.map(({ name, price, quantity }) => ({ name, quantity, price_kzt: price })),
         total_kzt: draft.total,
       }),

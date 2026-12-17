@@ -9,45 +9,108 @@ import {
   CONSULTANT_TIMEOUT_MESSAGE,
   CONSULTANT_TIMEOUT_MS,
   MAX_QUESTION_LENGTH,
+  type ChatTurn,
   type ConsultantReply,
 } from '../shared/search.ts'
-import { DraftCard, type DraftState } from './DraftCard.tsx'
+import { buildDraft, type OrderDraft } from '../shared/order.ts'
+import { DraftCard, type DraftStage } from './DraftCard.tsx'
+import type { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
-const NEW_DRAFT: DraftState = { status: 'draft', error: '' }
+/** Сколько последних реплик и какой длины уходит с вопросом, чтобы консультант понимал «добавь ещё один». */
+const HISTORY_TURNS = 6
+const HISTORY_TURN_LENGTH = 1000
+
+interface Props {
+  className: string
+  cart: ReturnType<typeof useCart>
+  /** Открыть корзину, когда итоговый заказ переложен в неё. */
+  onCheckout: () => void
+}
 
 /** Кнопка «Консультант» и панель с вопросом, ответом, черновиком заказа и журналом вызовов функции. */
-export function Consultant({ className }: { className: string }) {
+export function Consultant({ className, cart, onCheckout }: Props) {
   const wide = useMediaQuery('(min-width: 640px)')
-  // вопрос и последний ответ остаются, если панель закрыть и открыть снова
+  const [open, setOpen] = useState(false)
+  // вопрос, последний ответ и черновик остаются, если панель закрыть и открыть снова
   const [question, setQuestion] = useState('')
   const [reply, setReply] = useState<ConsultantReply | null>(null)
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
-  // что стало с черновиком из последнего ответа; живёт здесь, чтобы не пропасть при закрытии панели
-  const [draftState, setDraftState] = useState<DraftState>(NEW_DRAFT)
-  // пока заказ подтверждается, новый вопрос стёр бы карточку вместе с номером
-  const confirming = draftState.status === 'sending'
+  const [draft, setDraft] = useState<OrderDraft | null>(null)
+  const [stage, setStage] = useState<DraftStage>('draft')
+  const [history, setHistory] = useState<ChatTurn[]>([])
+
+  function changeQuantity(id: string, quantity: number) {
+    const lines = (draft?.items ?? [])
+      .map((item) => ({ id: item.id, quantity: item.id === id ? quantity : item.quantity }))
+      .filter((line) => line.quantity > 0)
+    const result = buildDraft(lines)
+    // пустой список: убрали последний товар, карточка исчезает
+    setDraft(result.ok ? result.draft : null)
+    // в прошлых репликах остались прежние количества
+    setHistory([])
+  }
+
+  function changeStage(next: DraftStage) {
+    setStage(next)
+    // после отмены консультант не должен вспоминать отменённый состав
+    if (next === 'cancelled') setHistory([])
+  }
+
+  /** Покупатель подтвердил итоговый заказ: товары добавляются к корзине, имя и телефон он вводит там. */
+  function checkout() {
+    for (const item of draft?.items ?? []) cart.setQuantity(item.id, cart.quantityOf(item.id) + item.quantity)
+    setDraft(null)
+    setReply(null)
+    setHistory([])
+    setQuestion('')
+    setOpen(false)
+    onCheckout()
+  }
 
   async function ask() {
     const text = question.trim()
-    if (!text || sending || confirming) return
+    if (!text || sending) return
+
+    const current = stage === 'cancelled' ? null : draft
+    setDraft(current)
+    if (!current) setStage('draft')
 
     setSending(true)
     setError('')
     setReply(null)
-    setDraftState(NEW_DRAFT)
     try {
       const response = await fetch('/api/consultant', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ question: text, drafts: true }),
+        body: JSON.stringify({
+          question: text,
+          drafts: true,
+          history,
+          draft: current?.items.map(({ id, quantity }) => ({ id, quantity })),
+        }),
         // запас сверх срока сервера: сработает, только если зависла сама связь
         signal: AbortSignal.timeout(CONSULTANT_TIMEOUT_MS + 5_000),
       })
       const data: Partial<ConsultantReply> & { error?: string } = await response.json()
       if (!response.ok || data.answer === undefined) setError(data.error ?? 'Не удалось получить ответ')
-      else setReply({ answer: data.answer, calls: data.calls ?? [], draft: data.draft })
+      else {
+        setReply({ answer: data.answer, calls: data.calls ?? [] })
+        if (data.draft) {
+          setDraft(data.draft)
+          setStage('draft')
+        }
+        const turns: ChatTurn[] = [
+          { role: 'user', content: text },
+          { role: 'assistant', content: data.answer.slice(0, HISTORY_TURN_LENGTH) },
+        ]
+        // Обновлённый черновик помнит всё сам, а числа из старых реплик сбивают модель: она возвращает прежнее количество.
+        // Реплики нужны, только пока консультант о чём-то спрашивает.
+        const settled = data.draft !== undefined && !data.answer.includes('?')
+        setHistory(settled ? [] : [...history, ...turns].slice(-HISTORY_TURNS))
+        setQuestion('')
+      }
     } catch (cause) {
       const late = cause instanceof Error && cause.name === 'TimeoutError'
       setError(late ? CONSULTANT_TIMEOUT_MESSAGE : 'Нет связи с сервером, попробуйте ещё раз')
@@ -68,7 +131,7 @@ export function Consultant({ className }: { className: string }) {
   }
 
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button size="lg" className={`fixed right-4 z-30 rounded-full px-4 shadow-lg ${className}`}>
           <BotIcon data-icon="inline-start" />
@@ -111,7 +174,7 @@ export function Consultant({ className }: { className: string }) {
             <p className="text-right text-xs text-muted-foreground">
               {question.length} / {MAX_QUESTION_LENGTH}
             </p>
-            <Button type="submit" size="lg" disabled={sending || confirming || !question.trim()}>
+            <Button type="submit" size="lg" disabled={sending || !question.trim()}>
               {sending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}
               {sending ? 'Ищем ответ…' : 'Спросить'}
             </Button>
@@ -125,31 +188,40 @@ export function Consultant({ className }: { className: string }) {
           )}
 
           <div aria-live="polite">
+            {reply && <p className="text-base whitespace-pre-wrap">{reply.answer}</p>}
+            {draft && (
+              <DraftCard
+                draft={draft}
+                stage={stage}
+                busy={sending}
+                cartCount={cart.count}
+                cartTotal={cart.total}
+                onQuantity={changeQuantity}
+                onStage={changeStage}
+                onConfirm={checkout}
+              />
+            )}
             {reply && (
-              <>
-                <p className="text-base whitespace-pre-wrap">{reply.answer}</p>
-                {reply.draft && <DraftCard draft={reply.draft} state={draftState} onChange={setDraftState} />}
-                <div className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-                  <h3 className="mb-1 font-medium text-foreground">Журнал</h3>
-                  {reply.calls.length === 0 ? (
-                    <p>без функции</p>
-                  ) : (
-                    <ol className="flex flex-col gap-2">
-                      {reply.calls.map((call, index) => (
-                        <li key={index}>
-                          <code className="break-all">
-                            {call.name}({JSON.stringify(call.args)})
-                          </code>
-                          <br />
-                          {call.count !== undefined && `товаров: ${call.count}`}
-                          {call.result !== undefined && `ответ: ${call.result}`}
-                          {call.error && <span className="block text-destructive">{call.error}</span>}
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-              </>
+              <div className="mt-4 border-t pt-3 text-xs text-muted-foreground">
+                <h3 className="mb-1 font-medium text-foreground">Журнал</h3>
+                {reply.calls.length === 0 ? (
+                  <p>без функции</p>
+                ) : (
+                  <ol className="flex flex-col gap-2">
+                    {reply.calls.map((call, index) => (
+                      <li key={index}>
+                        <code className="break-all">
+                          {call.name}({JSON.stringify(call.args)})
+                        </code>
+                        <br />
+                        {call.count !== undefined && `товаров: ${call.count}`}
+                        {call.result !== undefined && `ответ: ${call.result}`}
+                        {call.error && <span className="block text-destructive">{call.error}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
             )}
           </div>
         </div>

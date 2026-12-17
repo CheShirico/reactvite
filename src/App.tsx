@@ -195,7 +195,7 @@ function App() {
       )}
 
       {/* на телефоне поднимается над кнопкой корзины */}
-      <Consultant className={cart.count > 0 ? 'bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-4' : 'bottom-[calc(12px+env(safe-area-inset-bottom))] sm:bottom-4'} />
+      <Consultant cart={cart} onCheckout={() => setCartOpen(true)} className={cart.count > 0 ? 'bottom-[calc(68px+env(safe-area-inset-bottom))] sm:bottom-4' : 'bottom-[calc(12px+env(safe-area-inset-bottom))] sm:bottom-4'} />
 
       <ProductSheet
         product={selected}

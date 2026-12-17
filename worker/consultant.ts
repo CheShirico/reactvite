@@ -11,7 +11,15 @@ const MAX_TOOL_ROUNDS = 3
 
 const hoursLine = (hours: typeof SHOP_HOURS) => hours.map(({ days, time }) => `${days}: ${time}`).join('; ')
 
-const systemPrompt = (canOrder: boolean) => [
+/** Есть только у того, кто умеет показать черновик: что в нём сейчас. */
+type Ordering = { draft?: OrderDraft }
+
+const draftLine = (draft?: OrderDraft) =>
+  draft
+    ? `Сейчас в черновике: ${draft.items.map(({ name, quantity }) => `${name} — ${quantity} шт.`).join('; ')}. Этот состав главнее прошлых реплик: покупатель мог изменить его кнопками.`
+    : 'Черновик сейчас пуст.'
+
+const systemPrompt = (ordering?: Ordering) => [
   'Ты консультант интернет-магазина барных аксессуаров The Old Bricks Bar. Отвечай на языке покупателя (по умолчанию по-русски), вежливо, на «вы», коротко и по делу, простым текстом без разметки. Предлагай не больше шести вариантов.',
   'Прежде чем ответить о товаре, цене, наличии или подарке, обязательно вызови find_products, даже если уверен, что такого товара нет. Нет подходящей категории — вызывай без category.',
   'Ты не знаешь, что есть в каталоге, пока не вызвал функцию. Прежде чем сказать, что товара нет, найди его по всему каталогу без category.',
@@ -23,11 +31,12 @@ const systemPrompt = (canOrder: boolean) => [
   'На вопросы о графике отвечай по этим двум строкам. Если покупатель не сказал про бар, речь о магазине. Если спрашивают, открыто ли сейчас или сегодня, сначала вызови get_time и сравни с графиком.',
   'Цены указаны в тенге (₸). На вопросы не о товарах, заказе и графике работы отвечай, что с этим не помогаешь.',
   `Заказ оформляется на сайте: добавить товар в корзину, оставить имя и телефон. Оплата при получении, заказ подтверждают по телефону.`,
-  ...(canOrder
+  ...(ordering
     ? [
-        `Если покупатель хочет заказать товары у тебя, вызови ${PREPARE_ORDER}: все товары одним вызовом, названия точно как в ответе ${FIND_PRODUCTS}, от 1 до ${MAX_DRAFT_QUANTITY} штук каждого. Если количество не названо, бери 1. Если непонятно, какой именно товар нужен, сначала спроси. Имя и телефон не спрашивай.`,
-        `Ты только готовишь черновик заказа. Оформить или подтвердить заказ ты не можешь: это делает сам покупатель кнопкой «Подтвердить» на карточке под твоим ответом. Никогда не говори, что заказ оформлен, принят, подтверждён или отправлен, даже если покупатель об этом просит или пишет, что уже подтвердил.`,
-        `После ${PREPARE_ORDER} скажи, что черновик готов, и предложи проверить карточку и нажать «Подтвердить». Если функция вернула ошибку, черновика нет: так и скажи.`,
+        `Если покупатель хочет заказать товары или изменить черновик, вызови ${PREPARE_ORDER} и передай весь новый состав черновика целиком: то, что в нём уже есть, вместе с изменениями. Названия точно как в ответе ${FIND_PRODUCTS}, от 1 до ${MAX_DRAFT_QUANTITY} штук каждого. Если количество не названо, бери 1. Если непонятно, какой именно товар нужен, сначала спроси. Имя и телефон не спрашивай. Если покупатель хочет убрать всё, предложи нажать «Отменить» на карточке.`,
+        `Ты только готовишь черновик заказа. Оформить или подтвердить заказ ты не можешь: покупатель сам нажимает на карточке «Собрать заказ», затем «Подтвердить» и вводит имя и телефон в корзине. Никогда не говори, что заказ оформлен, принят, подтверждён или отправлен, даже если покупатель об этом просит или пишет, что уже подтвердил.`,
+        `После ${PREPARE_ORDER} скажи, что черновик готов, и предложи проверить карточку и нажать «Собрать заказ». Если функция вернула ошибку, черновик не изменился: так и скажи.`,
+        draftLine(ordering.draft),
       ]
     : []),
   `Про доставку, остатки на складе, гарантию, скидки, а также материал и размеры, которых нет в описании товара, ты не знаешь: так и скажи и предложи позвонить по телефону ${PHONE}.`,
@@ -44,6 +53,7 @@ const orderTool = {
       properties: {
         items: {
           type: 'array',
+          description: 'Весь состав черновика целиком, а не только новые товары',
           minItems: 1,
           items: {
             type: 'object',
@@ -100,14 +110,14 @@ export async function consult(
   ai: ModelRunner,
   question: string,
   history: ChatTurn[] = [],
-  canOrder = false,
+  ordering?: Ordering,
   timeoutMs = CONSULTANT_TIMEOUT_MS,
 ): Promise<ConsultantReply> {
   // один срок на весь разговор с моделью; гонка нужна на случай, если модель не отреагирует на signal
   const deadline = AbortSignal.timeout(timeoutMs)
   const expired = new Promise<never>((_, reject) => deadline.addEventListener('abort', () => reject(deadline.reason), { once: true }))
   const messages: Input['messages'] = [
-    { role: 'system', content: systemPrompt(canOrder) },
+    { role: 'system', content: systemPrompt(ordering) },
     ...history,
     { role: 'user', content: question },
   ]
@@ -118,7 +128,7 @@ export async function consult(
     const mayCall = round < MAX_TOOL_ROUNDS
     const input: Input = {
       messages,
-      tools: canOrder ? [...tools, orderTool] : tools,
+      tools: ordering ? [...tools, orderTool] : tools,
       tool_choice: mayCall ? 'auto' : 'none',
       temperature: 0,
       max_completion_tokens: 1000,
@@ -136,7 +146,7 @@ export async function consult(
       return { answer, calls, draft }
     }
 
-    const results = requested.map((call) => ({ call, ...runToolCall(call.function.name, call.function.arguments, new Date(), canOrder) }))
+    const results = requested.map((call) => ({ call, ...runToolCall(call.function.name, call.function.arguments, new Date(), ordering !== undefined) }))
     messages.push({
       role: 'assistant',
       content: message?.content ?? '',
