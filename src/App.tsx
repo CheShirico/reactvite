@@ -26,8 +26,8 @@ const filters: Filter[] = ['Все', ...categories]
 // Товары на первом экране: все сняты в баре, позади них фото самого зала.
 const heroPhotos = [
   { id: 'cobbler-shaker', className: 'col-span-2 row-span-2', sizes: '(min-width: 1152px) 356px, (min-width: 768px) 31vw, 63vw' },
-  { id: 'cup-tall', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
-  { id: 'teapot', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
+  { id: 'rocks-glasses', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
+  { id: 'wine-glass', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
 ]
 
 const plural = new Intl.PluralRules('ru-RU')
