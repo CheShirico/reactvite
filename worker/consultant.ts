@@ -1,7 +1,7 @@
 // ИИ-консультант: модель сама решает, когда вызвать поиск по каталогу (function calling).
 import { categories } from '../shared/catalog.ts'
 import { PHONE } from '../shared/contacts.ts'
-import { FIND_PRODUCTS, runToolCall, type ChatTurn, type ConsultantReply, type ToolCallLog } from '../shared/search.ts'
+import { CONSULTANT_TIMEOUT_MS, FIND_PRODUCTS, runToolCall, type ChatTurn, type ConsultantReply, type ToolCallLog } from '../shared/search.ts'
 
 // Только эта модель: часть моделей Workers AI платные.
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -40,9 +40,20 @@ const tools = [
 ]
 
 type Input = Ai_Cf_Google_Gemma_4_26B_A4B_It_Input
-export type ModelRunner = { run(model: typeof MODEL, input: Input): Promise<ChatCompletionsOutput> }
+export type ModelRunner = {
+  run(model: typeof MODEL, input: Input, options?: { signal?: AbortSignal }): Promise<ChatCompletionsOutput>
+}
 
-export async function consult(ai: ModelRunner, question: string, history: ChatTurn[] = []): Promise<ConsultantReply> {
+/** Бросает ошибку с именем TimeoutError, если ответ не готов за timeoutMs. */
+export async function consult(
+  ai: ModelRunner,
+  question: string,
+  history: ChatTurn[] = [],
+  timeoutMs = CONSULTANT_TIMEOUT_MS,
+): Promise<ConsultantReply> {
+  // один срок на весь разговор с моделью; гонка нужна на случай, если модель не отреагирует на signal
+  const deadline = AbortSignal.timeout(timeoutMs)
+  const expired = new Promise<never>((_, reject) => deadline.addEventListener('abort', () => reject(deadline.reason), { once: true }))
   const messages: Input['messages'] = [
     { role: 'system', content: SYSTEM_PROMPT },
     ...history,
@@ -52,7 +63,7 @@ export async function consult(ai: ModelRunner, question: string, history: ChatTu
 
   for (let round = 0; ; round++) {
     const mayCall = round < MAX_TOOL_ROUNDS
-    const output = await ai.run(MODEL, {
+    const input: Input = {
       messages,
       tools,
       tool_choice: mayCall ? 'auto' : 'none',
@@ -60,7 +71,8 @@ export async function consult(ai: ModelRunner, question: string, history: ChatTu
       max_completion_tokens: 1000,
       // без рассуждений ответ быстрее и расходует меньше нейронов
       chat_template_kwargs: { enable_thinking: false },
-    })
+    }
+    const output = await Promise.race([ai.run(MODEL, input, { signal: deadline }), expired])
 
     const message = output.choices?.[0]?.message
     const requested = mayCall ? (message?.tool_calls ?? []).filter((call) => call.type === 'function') : []

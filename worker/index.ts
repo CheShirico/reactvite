@@ -1,6 +1,6 @@
 import { products } from '../shared/catalog.ts'
 import { parseOrder } from '../shared/order.ts'
-import { MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
+import { CONSULTANT_TIMEOUT_MESSAGE, MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
 import { consult } from './consultant.ts'
 
 const MAX_BODY_LENGTH = 10_000
@@ -59,6 +59,7 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
     return Response.json(await consult(env.AI, question, history))
   } catch (cause) {
     console.error('Консультант не ответил', cause)
+    if (cause instanceof Error && cause.name === 'TimeoutError') return error(504, CONSULTANT_TIMEOUT_MESSAGE)
     return error(502, 'Консультант сейчас не отвечает, попробуйте ещё раз')
   }
 }

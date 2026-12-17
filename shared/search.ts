@@ -3,6 +3,10 @@ import { categories, products, type Category, type Product } from './catalog.ts'
 
 export const MAX_QUESTION_LENGTH = 500
 
+/** Сколько сайт ждёт ответа модели на один вопрос, вместе со всеми вызовами функции. */
+export const CONSULTANT_TIMEOUT_MS = 20_000
+export const CONSULTANT_TIMEOUT_MESSAGE = 'Консультант отвечает слишком долго, попробуйте ещё раз'
+
 export const FIND_PRODUCTS = 'find_products'
 
 /** Реплика прошлого разговора: её присылает Telegram-бот, чтобы консультант помнил, о чём речь. */

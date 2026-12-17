@@ -5,7 +5,12 @@ import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger 
 import { Textarea } from '@/components/ui/textarea'
 import { BotIcon, CircleAlertIcon, LoaderCircleIcon, XIcon } from 'lucide-react'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
-import { MAX_QUESTION_LENGTH, type ConsultantReply } from '../shared/search.ts'
+import {
+  CONSULTANT_TIMEOUT_MESSAGE,
+  CONSULTANT_TIMEOUT_MS,
+  MAX_QUESTION_LENGTH,
+  type ConsultantReply,
+} from '../shared/search.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
 /** Кнопка «Консультант» и панель с вопросом, ответом и журналом вызовов функции. */
@@ -29,12 +34,15 @@ export function Consultant({ className }: { className: string }) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question: text }),
+        // запас сверх срока сервера: сработает, только если зависла сама связь
+        signal: AbortSignal.timeout(CONSULTANT_TIMEOUT_MS + 5_000),
       })
       const data: Partial<ConsultantReply> & { error?: string } = await response.json()
       if (!response.ok || data.answer === undefined) setError(data.error ?? 'Не удалось получить ответ')
       else setReply({ answer: data.answer, calls: data.calls ?? [] })
-    } catch {
-      setError('Нет связи с сервером, попробуйте ещё раз')
+    } catch (cause) {
+      const late = cause instanceof Error && cause.name === 'TimeoutError'
+      setError(late ? CONSULTANT_TIMEOUT_MESSAGE : 'Нет связи с сервером, попробуйте ещё раз')
     } finally {
       setSending(false)
     }
