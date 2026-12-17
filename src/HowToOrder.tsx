@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ClockIcon, MapPinIcon, PhoneIcon } from 'lucide-react'
-import { PHONE } from '../shared/contacts.ts'
+import { BAR_HOURS, PHONE, SHOP_HOURS } from '../shared/contacts.ts'
 import { Backdrop } from './Backdrop.tsx'
 
 const steps = [
@@ -9,11 +9,9 @@ const steps = [
   { title: 'Дождитесь звонка', text: 'Мы подтвердим заказ по телефону. Оплата при получении.' },
 ]
 
-// Часы работы те же, что в базе знаний Telegram-бота (translaterbot, src/bar/knowledge.md).
-const hours = [
-  { days: 'Четверг, пятница, воскресенье', time: '15:00–00:00' },
-  { days: 'Суббота', time: '15:00–02:00' },
-  { days: 'Понедельник — среда', time: 'закрыто' },
+const schedules = [
+  { title: 'Часы работы магазина', hours: SHOP_HOURS },
+  { title: 'Часы работы бара', hours: BAR_HOURS },
 ]
 
 export function HowToOrder({ className }: { className: string }) {
@@ -43,7 +41,7 @@ export function HowToOrder({ className }: { className: string }) {
         </ol>
 
         <Card className="mt-3 bg-card/80">
-          <CardContent className="grid gap-6 md:grid-cols-3">
+          <CardContent className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             <div className="flex gap-3">
               <MapPinIcon className="mt-0.5 size-4 shrink-0 text-primary" />
               <div>
@@ -60,20 +58,22 @@ export function HowToOrder({ className }: { className: string }) {
                 </a>
               </div>
             </div>
-            <div className="flex gap-3">
-              <ClockIcon className="mt-0.5 size-4 shrink-0 text-primary" />
-              <div>
-                <h3 className="font-medium">Часы работы бара</h3>
-                <dl className="text-muted-foreground">
-                  {hours.map(({ days, time }) => (
-                    <div key={days}>
-                      <dt className="inline">{days}: </dt>
-                      <dd className="inline whitespace-nowrap">{time}</dd>
-                    </div>
-                  ))}
-                </dl>
+            {schedules.map(({ title, hours }) => (
+              <div key={title} className="flex gap-3">
+                <ClockIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+                <div>
+                  <h3 className="font-medium">{title}</h3>
+                  <dl className="text-muted-foreground">
+                    {hours.map(({ days, time }) => (
+                      <div key={days}>
+                        <dt className="inline">{days}: </dt>
+                        <dd className="inline whitespace-nowrap">{time}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
               </div>
-            </div>
+            ))}
           </CardContent>
         </Card>
       </div>
