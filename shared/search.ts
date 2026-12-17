@@ -5,6 +5,27 @@ export const MAX_QUESTION_LENGTH = 500
 
 export const FIND_PRODUCTS = 'find_products'
 
+/** Реплика прошлого разговора: её присылает Telegram-бот, чтобы консультант помнил, о чём речь. */
+export interface ChatTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export const MAX_HISTORY_TURNS = 12
+export const MAX_TURN_LENGTH = 2000
+
+export function readHistory(value: unknown): ChatTurn[] | null {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > MAX_HISTORY_TURNS) return null
+  const turns: ChatTurn[] = []
+  for (const turn of value as Partial<ChatTurn>[]) {
+    const valid = (turn?.role === 'user' || turn?.role === 'assistant') && typeof turn.content === 'string' && turn.content.length <= MAX_TURN_LENGTH
+    if (!valid) return null
+    turns.push({ role: turn.role!, content: turn.content! })
+  }
+  return turns
+}
+
 /** Строка журнала: что попросила модель и что сделал код. */
 export interface ToolCallLog {
   name: string

@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ClockIcon, MapPinIcon, PhoneIcon } from 'lucide-react'
+import { PHONE } from '../shared/contacts.ts'
 import { Backdrop } from './Backdrop.tsx'
 
 const steps = [
@@ -8,8 +9,7 @@ const steps = [
   { title: 'Дождитесь звонка', text: 'Мы подтвердим заказ по телефону. Оплата при получении.' },
 ]
 
-// Те же сведения о баре, что в базе знаний Telegram-бота (translaterbot, src/bar/knowledge.md).
-const PHONE = '+7 705 168 79 69'
+// Часы работы те же, что в базе знаний Telegram-бота (translaterbot, src/bar/knowledge.md).
 const hours = [
   { days: 'Четверг, пятница, воскресенье', time: '15:00–00:00' },
   { days: 'Суббота', time: '15:00–02:00' },

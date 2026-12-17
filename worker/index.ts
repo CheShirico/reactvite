@@ -1,6 +1,6 @@
 import { products } from '../shared/catalog.ts'
 import { parseOrder } from '../shared/order.ts'
-import { MAX_QUESTION_LENGTH } from '../shared/search.ts'
+import { MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
 import { consult } from './consultant.ts'
 
 const MAX_BODY_LENGTH = 10_000
@@ -26,8 +26,7 @@ async function readJson(request: Request): Promise<{ body: unknown } | { failure
 }
 
 /** Сначала личный счётчик: отклонённые запросы одного посетителя не расходуют общий. */
-async function overLimit(request: Request, env: Env): Promise<boolean> {
-  const visitor = request.headers.get('cf-connecting-ip') ?? 'local'
+async function overLimit(visitor: string, env: Env): Promise<boolean> {
   if (!(await env.VISITOR_LIMIT.limit({ key: visitor })).success) return true
   return !(await env.TOTAL_LIMIT.limit({ key: 'consultant' })).success
 }
@@ -36,17 +35,28 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
   const read = await readJson(request)
   if ('failure' in read) return read.failure
 
-  const value = (read.body as { question?: unknown } | null)?.question
-  const question = typeof value === 'string' ? value.trim() : ''
+  const body = read.body as { question?: unknown; history?: unknown; user?: unknown } | null
+  const question = typeof body?.question === 'string' ? body.question.trim() : ''
   if (!question) return error(400, 'Напишите вопрос')
   if (question.length > MAX_QUESTION_LENGTH) return error(400, `Вопрос не длиннее ${MAX_QUESTION_LENGTH} символов`)
 
-  if (await overLimit(request, env)) {
+  // Посетителя из интернета Cloudflare всегда помечает заголовком cf-connecting-ip. Запрос от Telegram-бота идёт
+  // по привязке Worker'ов без него: только такой запрос может прислать историю разговора и свой идентификатор.
+  const address = request.headers.get('cf-connecting-ip')
+  let history: ReturnType<typeof readHistory> = []
+  let visitor = address ?? 'local'
+  if (address === null) {
+    history = readHistory(body?.history)
+    if (history === null) return error(400, 'Некорректная история разговора')
+    if (typeof body?.user === 'string' && body.user.length > 0 && body.user.length <= 64) visitor = `bot:${body.user}`
+  }
+
+  if (await overLimit(visitor, env)) {
     return error(429, 'Слишком много вопросов подряд. Подождите минуту и спросите снова.', { 'retry-after': '60' })
   }
 
   try {
-    return Response.json(await consult(env.AI, question))
+    return Response.json(await consult(env.AI, question, history))
   } catch (cause) {
     console.error('Консультант не ответил', cause)
     return error(502, 'Консультант сейчас не отвечает, попробуйте ещё раз')
