@@ -1,21 +1,20 @@
 /*
- * Фон бара: кирпичная стена и тёплый свет двух ламп (нарисованы стилями),
+ * Фон бара: кирпичная стена (рисунок brick-wall.svg) и тёплый свет двух ламп (стили),
  * а позади первого экрана и раздела заказа — фото самого зала. Слои не мешают нажатиям.
  */
 :root {
   /* на светлой теме фото высветляется до тёплой дымки, чтобы тёмный текст читался */
   --photo-opacity: 0.16;
   --photo-filter: brightness(1.8) sepia(0.4) contrast(0.85);
-  --wall-brick: rgb(173 63 36 / 0.055);
-  --wall-lit: rgb(196 92 36 / 0.11);
+  /* насколько проступает кладка: на светлой теме еле заметно, на тёмной ярче */
+  --wall-opacity: 0.26;
   --wall-glow: rgb(255 176 92 / 0.2);
 }
 
 .dark {
   --photo-opacity: 0.48;
   --photo-filter: none;
-  --wall-brick: rgb(196 92 66 / 0.11);
-  --wall-lit: rgb(232 128 72 / 0.24);
+  --wall-opacity: 0.5;
   --wall-glow: rgb(255 164 84 / 0.11);
 }
 
@@ -28,16 +27,18 @@ body::after {
   pointer-events: none;
 }
 
-/* кирпичи: под лампами светлее */
+/* кирпичная кладка (src/brick-wall.svg): под лампами проступает ярче, в остальных местах вполсилы */
 body::before {
-  background:
-    radial-gradient(60% 55% at 16% 0%, var(--wall-lit), transparent 70%),
-    radial-gradient(60% 55% at 84% 0%, var(--wall-lit), transparent 70%),
-    var(--wall-brick);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='128'%3E%3Crect x='1' y='1' width='70' height='30' rx='2' fill-opacity='0.55'/%3E%3Crect x='73' y='1' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='145' y='1' width='70' height='30' rx='2' fill-opacity='0.75'/%3E%3Crect x='217' y='1' width='70' height='30' rx='2' fill-opacity='0.85'/%3E%3Crect x='37' y='33' width='70' height='30' rx='2' fill-opacity='0.9'/%3E%3Crect x='109' y='33' width='70' height='30' rx='2' fill-opacity='0.6'/%3E%3Crect x='181' y='33' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='253' y='33' width='70' height='30' rx='2' fill-opacity='0.7'/%3E%3Crect x='-35' y='33' width='70' height='30' rx='2' fill-opacity='0.7'/%3E%3Crect x='1' y='65' width='70' height='30' rx='2' fill-opacity='0.7'/%3E%3Crect x='73' y='65' width='70' height='30' rx='2' fill-opacity='0.85'/%3E%3Crect x='145' y='65' width='70' height='30' rx='2' fill-opacity='0.5'/%3E%3Crect x='217' y='65' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='37' y='97' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='109' y='97' width='70' height='30' rx='2' fill-opacity='0.65'/%3E%3Crect x='181' y='97' width='70' height='30' rx='2' fill-opacity='0.9'/%3E%3Crect x='253' y='97' width='70' height='30' rx='2' fill-opacity='0.55'/%3E%3Crect x='-35' y='97' width='70' height='30' rx='2' fill-opacity='0.55'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='288' height='128'%3E%3Crect x='1' y='1' width='70' height='30' rx='2' fill-opacity='0.55'/%3E%3Crect x='73' y='1' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='145' y='1' width='70' height='30' rx='2' fill-opacity='0.75'/%3E%3Crect x='217' y='1' width='70' height='30' rx='2' fill-opacity='0.85'/%3E%3Crect x='37' y='33' width='70' height='30' rx='2' fill-opacity='0.9'/%3E%3Crect x='109' y='33' width='70' height='30' rx='2' fill-opacity='0.6'/%3E%3Crect x='181' y='33' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='253' y='33' width='70' height='30' rx='2' fill-opacity='0.7'/%3E%3Crect x='-35' y='33' width='70' height='30' rx='2' fill-opacity='0.7'/%3E%3Crect x='1' y='65' width='70' height='30' rx='2' fill-opacity='0.7'/%3E%3Crect x='73' y='65' width='70' height='30' rx='2' fill-opacity='0.85'/%3E%3Crect x='145' y='65' width='70' height='30' rx='2' fill-opacity='0.5'/%3E%3Crect x='217' y='65' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='37' y='97' width='70' height='30' rx='2' fill-opacity='1'/%3E%3Crect x='109' y='97' width='70' height='30' rx='2' fill-opacity='0.65'/%3E%3Crect x='181' y='97' width='70' height='30' rx='2' fill-opacity='0.9'/%3E%3Crect x='253' y='97' width='70' height='30' rx='2' fill-opacity='0.55'/%3E%3Crect x='-35' y='97' width='70' height='30' rx='2' fill-opacity='0.55'/%3E%3C/svg%3E");
-  -webkit-mask-size: 288px 128px;
-  mask-size: 288px 128px;
+  background: url('./brick-wall.svg') 0 0 / 308px 150px;
+  opacity: var(--wall-opacity);
+  -webkit-mask-image:
+    radial-gradient(60% 55% at 16% 0%, #000, transparent 70%),
+    radial-gradient(60% 55% at 84% 0%, #000, transparent 70%),
+    linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5));
+  mask-image:
+    radial-gradient(60% 55% at 16% 0%, #000, transparent 70%),
+    radial-gradient(60% 55% at 84% 0%, #000, transparent 70%),
+    linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5));
 }
 
 /* свет ламп поверх стены */
