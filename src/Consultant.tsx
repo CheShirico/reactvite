@@ -14,6 +14,7 @@ import {
 } from '../shared/search.ts'
 import { buildDraft, type OrderDraft } from '../shared/order.ts'
 import { DraftCard, type DraftStage } from './DraftCard.tsx'
+import { funnelSession, track } from './funnel.ts'
 import type { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 
@@ -54,12 +55,14 @@ export function Consultant({ className, cart, onCheckout }: Props) {
 
   function changeStage(next: DraftStage) {
     setStage(next)
+    if (next === 'final') track('assemble')
     // после отмены консультант не должен вспоминать отменённый состав
     if (next === 'cancelled') setHistory([])
   }
 
   /** Покупатель подтвердил итоговый заказ: товары добавляются к корзине, имя и телефон он вводит там. */
   function checkout() {
+    track('to_cart')
     for (const item of draft?.items ?? []) cart.setQuantity(item.id, cart.quantityOf(item.id) + item.quantity)
     setDraft(null)
     setReply(null)
@@ -87,6 +90,7 @@ export function Consultant({ className, cart, onCheckout }: Props) {
         body: JSON.stringify({
           question: text,
           drafts: true,
+          session: funnelSession(),
           history,
           draft: current?.items.map(({ id, quantity }) => ({ id, quantity })),
         }),

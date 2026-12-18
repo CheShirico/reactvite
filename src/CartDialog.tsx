@@ -8,6 +8,7 @@ import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, XIcon } from 'lucid
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { formatPrice } from '../shared/catalog.ts'
 import { parseOrder, type OrderRequest } from '../shared/order.ts'
+import { funnelSession } from './funnel.ts'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
 import type { useCart } from './useCart.ts'
@@ -70,7 +71,8 @@ export function CartDialog({ open, onClose, cart }: Props) {
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(order),
+        // номер вкладки связывает заказ с консультантом (воронка), личных данных в нём нет
+        body: JSON.stringify({ ...order, session: funnelSession() }),
       })
       const data: { id?: number; error?: string } = await response.json()
       if (!response.ok || data.id === undefined) {

@@ -1,7 +1,9 @@
 import { products } from '../shared/catalog.ts'
+import { isClientEvent, readSession } from '../shared/funnel.ts'
 import { buildDraft, parseOrder, type OrderDraft } from '../shared/order.ts'
 import { CONSULTANT_TIMEOUT_MESSAGE, MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
 import { consult } from './consultant.ts'
+import { recordFunnel } from './funnel.ts'
 import { findOrder } from './orders.ts'
 
 const MAX_BODY_LENGTH = 10_000
@@ -32,11 +34,11 @@ async function overLimit(visitor: string, env: Env): Promise<boolean> {
   return !(await env.TOTAL_LIMIT.limit({ key: 'consultant' })).success
 }
 
-async function askConsultant(request: Request, env: Env): Promise<Response> {
+async function askConsultant(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const read = await readJson(request)
   if ('failure' in read) return read.failure
 
-  const body = read.body as { question?: unknown; history?: unknown; user?: unknown; drafts?: unknown; draft?: unknown } | null
+  const body = read.body as { question?: unknown; history?: unknown; user?: unknown; drafts?: unknown; draft?: unknown; session?: unknown } | null
   const question = typeof body?.question === 'string' ? body.question.trim() : ''
   if (!question) return error(400, 'Напишите вопрос')
   if (question.length > MAX_QUESTION_LENGTH) return error(400, `Вопрос не длиннее ${MAX_QUESTION_LENGTH} символов`)
@@ -68,8 +70,15 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
     return error(429, 'Слишком много вопросов подряд. Подождите минуту и спросите снова.', { 'retry-after': '60' })
   }
 
+  // воронку ведём только для сайта, где есть карточка заказа; сессия нужна, чтобы связать шаги одного покупателя
+  const session = canOrder ? readSession(body?.session) : null
+  const asked = session ? recordFunnel(env.DB, session, 'question') : undefined
+  if (asked) ctx.waitUntil(asked)
+
   try {
-    return Response.json(await consult(env.AI, question, history, canOrder ? { draft } : undefined, (id) => findOrder(env.DB, id)))
+    const reply = await consult(env.AI, question, history, canOrder ? { draft } : undefined, (id) => findOrder(env.DB, id))
+    if (session && asked && reply.draft) ctx.waitUntil(asked.then(() => recordFunnel(env.DB, session, 'draft')))
+    return Response.json(reply)
   } catch (cause) {
     console.error('Консультант не ответил', cause)
     if (cause instanceof Error && cause.name === 'TimeoutError') return error(504, CONSULTANT_TIMEOUT_MESSAGE)
@@ -78,7 +87,20 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
 }
 
 // Тип ответа указан явно: без него типы Env из cloudflare.config.ts зацикливаются.
-async function createOrder(request: Request, env: Env): Promise<Response> {
+/** Шаги воронки, которые видит только сайт: «Собрать заказ» и «Подтвердить». */
+async function trackFunnel(request: Request, env: Env): Promise<Response> {
+  const read = await readJson(request)
+  if ('failure' in read) return read.failure
+
+  const body = read.body as { session?: unknown; event?: unknown } | null
+  const session = readSession(body?.session)
+  if (!session || !isClientEvent(body?.event)) return error(400, 'Некорректный запрос')
+
+  await recordFunnel(env.DB, session, body.event)
+  return new Response(null, { status: 204 })
+}
+
+async function createOrder(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const read = await readJson(request)
   if ('failure' in read) return read.failure
   const { body } = read
@@ -94,6 +116,10 @@ async function createOrder(request: Request, env: Env): Promise<Response> {
       .bind(name, phone, comment, JSON.stringify(items), total)
       .run()
 
+    // заказ из той же вкладки, где консультант собрал и подтвердил товары: последний шаг воронки
+    const session = readSession((body as { session?: unknown } | null)?.session)
+    if (session) ctx.waitUntil(recordFunnel(env.DB, session, 'order'))
+
     return Response.json({ id: meta.last_row_id, total }, { status: 201 })
   } catch (cause) {
     console.error('Не удалось сохранить заказ', cause)
@@ -102,7 +128,7 @@ async function createOrder(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url)
 
     // Каталог для Telegram-бота: те же товары и цены, что на сайте.
@@ -116,12 +142,17 @@ export default {
 
     if (pathname === '/api/consultant') {
       if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
-      return askConsultant(request, env)
+      return askConsultant(request, env, ctx)
     }
 
     if (pathname === '/api/orders') {
       if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
-      return createOrder(request, env)
+      return createOrder(request, env, ctx)
+    }
+
+    if (pathname === '/api/funnel') {
+      if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
+      return trackFunnel(request, env)
     }
 
     return error(404, 'Не найдено')
