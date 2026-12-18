@@ -1,5 +1,7 @@
 // Функции, которые вызывает ИИ-консультант (поиск по каталогу, точное время, черновик заказа, статус заказа), и проверка присланных им аргументов.
 import { categories, formatPrice, products, type Category, type Product } from './catalog.ts'
+import { BAR_WEEK, SHOP_WEEK } from './contacts.ts'
+import { openStatus } from './hours.ts'
 import { buildDraft, isDraftQuantity, isOrderStatus, MAX_DRAFT_QUANTITY, ORDER_STATUSES, phoneKey, type OrderDraft, type StoredOrder } from './order.ts'
 
 export const MAX_QUESTION_LENGTH = 500
@@ -194,7 +196,14 @@ export async function runToolCall(name: string, raw: unknown, { now = new Date()
   if (name === GET_TIME) {
     if (Object.keys(args).length > 0) return fail(`У ${GET_TIME} нет аргументов. Вызови её с {}.`)
     const time = currentTime(now)
-    return { log: { name, args, result: time }, argumentsJson, content: JSON.stringify({ time, timezone: 'Казахстан, UTC+5' }) }
+    // открыто ли сейчас, считаем сами: модель плохо сравнивает время с графиком
+    const shop = openStatus(SHOP_WEEK, now)
+    const bar = openStatus(BAR_WEEK, now)
+    return {
+      log: { name, args, result: `${time}. Магазин: ${shop}` },
+      argumentsJson,
+      content: JSON.stringify({ time, timezone: 'Казахстан, UTC+5', shop_status: shop, bar_status: bar }),
+    }
   }
 
   if (name === GET_ORDER_STATUS && findOrder) {
