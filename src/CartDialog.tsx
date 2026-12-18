@@ -114,7 +114,7 @@ export function CartDialog({ open, onClose, cart }: Props) {
             <Alert role="status">
               <CircleCheckIcon />
               <AlertDescription className="text-foreground">
-                Номер заказа — <strong>№ {orderId}</strong>. Мы позвоним, чтобы подтвердить его. Оплата при получении.
+                Номер заказа — <strong>№ {orderId}</strong>. Мы позвоним, чтобы подтвердить его. Оплата при получении. Статус заказа можно узнать у консультанта: назовите ему номер и свой телефон.
               </AlertDescription>
             </Alert>
           ) : cart.lines.length === 0 ? (

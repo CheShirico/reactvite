@@ -71,6 +71,37 @@ export function parseOrder(body: unknown): OrderResult {
   return { ok: true, order: { name, phone, comment, items, total } }
 }
 
+/** Статусы заказа: меняет администратор в базе (см. README), покупатель спрашивает у консультанта. */
+export const ORDER_STATUSES = {
+  new: 'Принят, ждёт подтверждения по телефону',
+  confirmed: 'Подтверждён по телефону',
+  ready: 'Собран, ждёт выдачи или отправки',
+  shipped: 'Передан в службу доставки',
+  completed: 'Выдан покупателю',
+  cancelled: 'Отменён',
+} as const
+
+export type OrderStatus = keyof typeof ORDER_STATUSES
+
+export function isOrderStatus(value: unknown): value is OrderStatus {
+  return typeof value === 'string' && Object.hasOwn(ORDER_STATUSES, value)
+}
+
+/** Заказ, который лежит в базе. */
+export interface StoredOrder {
+  id: number
+  /** Время записи в UTC, как его хранит SQLite: «2026-12-18 09:30:00». */
+  createdAt: string
+  phone: string
+  /** Любая строка из базы: код из ORDER_STATUSES или то, что вписали руками по ошибке. */
+  status: string
+  items: { name: string; quantity: number }[]
+  total: number
+}
+
+/** Телефон для сравнения: последние 10 цифр, чтобы «+7 705…» и «8 705…» считались одним номером. */
+export const phoneKey = (phone: string) => phone.replace(/\D/g, '').slice(-10)
+
 /** Черновик заказа консультанта: то, что покупатель видит в карточке и подтверждает. */
 export interface OrderDraft {
   items: ValidOrder['items']

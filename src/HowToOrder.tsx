@@ -1,5 +1,5 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ClockIcon, MapPinIcon, PhoneIcon } from 'lucide-react'
+import { ClockIcon, MapPinIcon, PhoneIcon, TruckIcon } from 'lucide-react'
 import { BAR_HOURS, PHONE, SHOP_HOURS } from '../shared/contacts.ts'
 import { Backdrop } from './Backdrop.tsx'
 
@@ -74,6 +74,13 @@ export function HowToOrder({ className }: { className: string }) {
                 </div>
               </div>
             ))}
+            <div className="flex gap-3 md:col-span-2 lg:col-span-4">
+              <TruckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
+              <div>
+                <h3 className="font-medium">Доставка</h3>
+                <p className="text-muted-foreground">Только через службы доставки, за счёт покупателя. Детали уточняйте по телефону.</p>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>

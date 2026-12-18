@@ -2,6 +2,7 @@ import { products } from '../shared/catalog.ts'
 import { buildDraft, parseOrder, type OrderDraft } from '../shared/order.ts'
 import { CONSULTANT_TIMEOUT_MESSAGE, MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
 import { consult } from './consultant.ts'
+import { findOrder } from './orders.ts'
 
 const MAX_BODY_LENGTH = 10_000
 
@@ -68,7 +69,7 @@ async function askConsultant(request: Request, env: Env): Promise<Response> {
   }
 
   try {
-    return Response.json(await consult(env.AI, question, history, canOrder ? { draft } : undefined))
+    return Response.json(await consult(env.AI, question, history, canOrder ? { draft } : undefined, (id) => findOrder(env.DB, id)))
   } catch (cause) {
     console.error('Консультант не ответил', cause)
     if (cause instanceof Error && cause.name === 'TimeoutError') return error(504, CONSULTANT_TIMEOUT_MESSAGE)

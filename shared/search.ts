@@ -1,6 +1,6 @@
-// Функции, которые вызывает ИИ-консультант (поиск по каталогу, точное время, черновик заказа), и проверка присланных им аргументов.
+// Функции, которые вызывает ИИ-консультант (поиск по каталогу, точное время, черновик заказа, статус заказа), и проверка присланных им аргументов.
 import { categories, formatPrice, products, type Category, type Product } from './catalog.ts'
-import { buildDraft, isDraftQuantity, MAX_DRAFT_QUANTITY, type OrderDraft } from './order.ts'
+import { buildDraft, isDraftQuantity, isOrderStatus, MAX_DRAFT_QUANTITY, ORDER_STATUSES, phoneKey, type OrderDraft, type StoredOrder } from './order.ts'
 
 export const MAX_QUESTION_LENGTH = 500
 
@@ -11,6 +11,7 @@ export const CONSULTANT_TIMEOUT_MESSAGE = 'Консультант отвечае
 export const FIND_PRODUCTS = 'find_products'
 export const GET_TIME = 'get_time'
 export const PREPARE_ORDER = 'prepare_order'
+export const GET_ORDER_STATUS = 'get_order_status'
 
 /** Реплика прошлого разговора: её присылает Telegram-бот, чтобы консультант помнил, о чём речь. */
 export interface ChatTurn {
@@ -39,7 +40,7 @@ export interface ToolCallLog {
   args: Record<string, unknown>
   /** Сколько товаров вернул код (find_products). */
   count?: number
-  /** Что вернул код, если это не товары (get_time, prepare_order). */
+  /** Что вернул код, если это не товары (get_time, prepare_order, get_order_status). */
   result?: string
   error?: string
 }
@@ -140,8 +141,41 @@ function readDraft(args: Record<string, unknown>): OrderDraft | string {
   return result.ok ? result.draft : result.error
 }
 
-/** canOrder: черновик заказа доступен, только если спрашивающий умеет показать карточку с кнопками. */
-export function runToolCall(name: string, raw: unknown, now = new Date(), canOrder = false): ToolCallResult {
+/** Аргументы get_order_status: номер заказа и телефон, который покупатель оставил при заказе. */
+function readOrderLookup(args: Record<string, unknown>): { id: number; phone: string } | string {
+  const extra = Object.keys(args).filter((key) => key !== 'order_id' && key !== 'phone')
+  if (extra.length > 0) return `Неизвестные аргументы: ${extra.join(', ')}. Есть только order_id и phone.`
+
+  // номер иногда приходит строкой, в том числе «№ 12»
+  const raw = args.order_id
+  const id = typeof raw === 'string' && /^№?\s*\d{1,9}$/.test(raw.trim()) ? Number(raw.replace(/\D/g, '')) : raw
+  if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || id > 999_999_999) {
+    return 'order_id должен быть номером заказа, целым числом от 1. Если покупатель его не назвал, спроси.'
+  }
+
+  const phone = typeof args.phone === 'string' ? args.phone.trim() : ''
+  const digits = phone.replace(/\D/g, '')
+  if (!/^[\d\s()+-]{1,30}$/.test(phone) || digits.length < 10 || digits.length > 15) {
+    return 'phone должен быть телефоном, который покупатель оставил при заказе, например +7 700 000 00 00. Если он его не назвал, спроси.'
+  }
+  return { id, phone }
+}
+
+/** Время из базы (UTC) в Казахстане: «18 декабря 2026 г. в 14:30». */
+function orderTime(createdAt: string): string | undefined {
+  const date = new Date(`${createdAt.replace(' ', 'T')}Z`)
+  return Number.isNaN(date.getTime()) ? undefined : new Intl.DateTimeFormat('ru-RU', { timeZone: 'Asia/Almaty', dateStyle: 'long', timeStyle: 'short' }).format(date)
+}
+
+export interface ToolOptions {
+  now?: Date
+  /** Черновик заказа доступен, только если спрашивающий умеет показать карточку с кнопками. */
+  canOrder?: boolean
+  /** Достаёт заказ из базы. Без неё функции get_order_status нет. */
+  findOrder?: (id: number) => Promise<StoredOrder | null>
+}
+
+export async function runToolCall(name: string, raw: unknown, { now = new Date(), canOrder = false, findOrder }: ToolOptions = {}): Promise<ToolCallResult> {
   // у get_time нет аргументов, и модель может прислать вместо них пустую строку
   const args = name === GET_TIME && (raw === '' || raw === undefined) ? {} : readObject(raw)
   // нечитаемые аргументы модели обратно не отправляем
@@ -153,7 +187,7 @@ export function runToolCall(name: string, raw: unknown, now = new Date(), canOrd
     content: JSON.stringify({ error }),
   })
 
-  const available = canOrder ? [FIND_PRODUCTS, GET_TIME, PREPARE_ORDER] : [FIND_PRODUCTS, GET_TIME]
+  const available = [FIND_PRODUCTS, GET_TIME, ...(findOrder ? [GET_ORDER_STATUS] : []), ...(canOrder ? [PREPARE_ORDER] : [])]
   if (!available.includes(name)) return fail(`Функции ${name} нет, есть только ${available.join(', ')}.`)
   if (args === null) return fail('Аргументы не читаются как JSON-объект и заменены на {}. Вызови функцию ещё раз с верными аргументами.')
 
@@ -161,6 +195,36 @@ export function runToolCall(name: string, raw: unknown, now = new Date(), canOrd
     if (Object.keys(args).length > 0) return fail(`У ${GET_TIME} нет аргументов. Вызови её с {}.`)
     const time = currentTime(now)
     return { log: { name, args, result: time }, argumentsJson, content: JSON.stringify({ time, timezone: 'Казахстан, UTC+5' }) }
+  }
+
+  if (name === GET_ORDER_STATUS && findOrder) {
+    const lookup = readOrderLookup(args)
+    if (typeof lookup === 'string') return fail(lookup)
+
+    let order: StoredOrder | null
+    try {
+      order = await findOrder(lookup.id)
+    } catch (cause) {
+      console.error('Не удалось прочитать заказ', cause)
+      return fail('Не удалось проверить заказ. Попроси покупателя спросить ещё раз чуть позже.')
+    }
+    // чужой заказ не показываем: номер без своего телефона ничего не открывает, а «нет заказа» и «не тот телефон» звучат одинаково
+    if (!order || phoneKey(order.phone) !== phoneKey(lookup.phone)) {
+      return fail('Заказа с таким номером и телефоном нет. Попроси покупателя сверить номер заказа и телефон, который он оставил при заказе.')
+    }
+
+    const statusText = isOrderStatus(order.status) ? ORDER_STATUSES[order.status] : 'Статус не указан, подробности по телефону'
+    return {
+      log: { name, args, result: statusText },
+      argumentsJson,
+      content: JSON.stringify({
+        order_id: order.id,
+        status_text: statusText,
+        created: orderTime(order.createdAt),
+        total_kzt: order.total,
+        items: order.items.map(({ name, quantity }) => ({ name, quantity })),
+      }),
+    }
   }
 
   if (name === PREPARE_ORDER) {
