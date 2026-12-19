@@ -13,10 +13,13 @@ import {
   type ConsultantReply,
 } from '../shared/search.ts'
 import { buildDraft, type OrderDraft } from '../shared/order.ts'
+import { availableItems, type MemoryEntry } from '../shared/memory.ts'
 import { DraftCard, type DraftStage } from './DraftCard.tsx'
 import { funnelSession, track } from './funnel.ts'
+import { QueryHints } from './QueryHints.tsx'
 import type { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
+import { useQueryMemory } from './useQueryMemory.ts'
 
 /** Сколько последних реплик и какой длины уходит с вопросом, чтобы консультант понимал «добавь ещё один». */
 const HISTORY_TURNS = 6
@@ -41,6 +44,36 @@ export function Consultant({ className, cart, onCheckout }: Props) {
   const [draft, setDraft] = useState<OrderDraft | null>(null)
   const [stage, setStage] = useState<DraftStage>('draft')
   const [history, setHistory] = useState<ChatTurn[]>([])
+  // прошлые вопросы покупателя: только в этом браузере, правила — в shared/memory.ts
+  const memory = useQueryMemory()
+
+  /** Прошлый вопрос попадает в поле, а ответ консультант даёт заново: цены он берёт из каталога, не из памяти. */
+  function pickQuestion(text: string) {
+    setQuestion(text)
+    document.getElementById('consultant-question')?.focus()
+  }
+
+  /**
+   * Черновик по составу из памяти. Запоминаются только id и количество, названия и цены buildDraft берёт из каталога.
+   * Это лишь черновик: заказ появится после «Собрать заказ» и «Подтвердить».
+   */
+  function draftFromMemory(entry: MemoryEntry) {
+    const lines = availableItems(entry.items)
+    const result = buildDraft(lines)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setError('')
+    setDraft(result.draft)
+    setStage('draft')
+    setHistory([])
+    setQuestion('')
+    setReply({
+      answer: 'Черновик собран по вашему прошлому заказу. Проверьте состав и цены, при необходимости измените количество кнопками и нажмите «Собрать заказ».',
+      calls: [{ name: 'buildDraft', args: { items: lines }, result: 'названия и цены взяты из каталога' }],
+    })
+  }
 
   function changeQuantity(id: string, quantity: number) {
     const lines = (draft?.items ?? [])
@@ -101,7 +134,9 @@ export function Consultant({ className, cart, onCheckout }: Props) {
       const data: Partial<ConsultantReply> & { error?: string } = await response.json()
       if (!response.ok || data.answer === undefined) setError(data.error ?? 'Не удалось получить ответ')
       else {
-        setReply({ answer: data.answer, calls: data.calls ?? [] })
+        const calls = data.calls ?? []
+        setReply({ answer: data.answer, calls })
+        memory.add({ question: text, answer: data.answer, calls, draft: data.draft })
         if (data.draft) {
           setDraft(data.draft)
           setStage('draft')
@@ -184,6 +219,15 @@ export function Consultant({ className, cart, onCheckout }: Props) {
               {sending ? 'Ищем ответ…' : 'Спросить'}
             </Button>
           </form>
+
+          <QueryHints
+            entries={memory.entries}
+            typed={question}
+            disabled={sending}
+            onPick={pickQuestion}
+            onDraft={draftFromMemory}
+            onClear={memory.clear}
+          />
 
           {error && (
             <Alert variant="destructive">
