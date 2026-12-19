@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatPrice } from '../shared/catalog.ts'
-import { MAX_DRAFT_QUANTITY, type OrderDraft } from '../shared/order.ts'
+import { PHONE } from '../shared/contacts.ts'
+import { MAX_DRAFT_QUANTITY, MAX_ORDER_TOTAL, type OrderDraft } from '../shared/order.ts'
 import { Stepper } from './Stepper.tsx'
 
 /** draft — покупатель меняет состав, final — просим разрешение на итоговый заказ. */
@@ -49,7 +50,8 @@ export function DraftCard({ draft, stage, busy, cartCount, cartTotal, onQuantity
                   <Stepper
                     name={item.name}
                     quantity={item.quantity}
-                    max={MAX_DRAFT_QUANTITY}
+                    // «+» выключается, когда сумма заказа дошла до предела
+                    max={Math.min(MAX_DRAFT_QUANTITY, item.quantity + Math.floor((MAX_ORDER_TOTAL - draft.total) / item.price))}
                     onChange={(next) => onQuantity(item.id, next)}
                   />
                 )}
@@ -64,6 +66,12 @@ export function DraftCard({ draft, stage, busy, cartCount, cartTotal, onQuantity
             <span>Итого</span>
             <strong className="text-xl font-semibold">{formatPrice(draft.total)}</strong>
           </p>
+
+          {stage === 'draft' && (
+            <p className="text-xs text-muted-foreground">
+              Через сайт можно заказать не больше чем на {formatPrice(MAX_ORDER_TOTAL)}. Крупный заказ оформляют по телефону {PHONE}.
+            </p>
+          )}
 
           {stage === 'draft' && (
             <div className="grid grid-cols-2 gap-2">

@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon, XIcon } from 'lucide-react'
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { formatPrice } from '../shared/catalog.ts'
-import { parseOrder, type OrderRequest } from '../shared/order.ts'
+import { parseOrder, totalError, type OrderRequest } from '../shared/order.ts'
 import { funnelSession } from './funnel.ts'
 import { ProductImage } from './ProductImage.tsx'
 import { Stepper } from './Stepper.tsx'
@@ -145,6 +145,12 @@ export function CartDialog({ open, onClose, cart }: Props) {
                 <span>Итого</span>
                 <strong className="text-2xl font-semibold">{formatPrice(cart.total)}</strong>
               </p>
+              {totalError(cart.total) && (
+                <Alert variant="destructive" className="mb-4">
+                  <CircleAlertIcon />
+                  <AlertDescription>{totalError(cart.total)}</AlertDescription>
+                </Alert>
+              )}
 
               <form
                 className="flex flex-col gap-4"

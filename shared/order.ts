@@ -1,6 +1,20 @@
-import { productsById } from './catalog.ts'
+import { formatPrice, productsById } from './catalog.ts'
+import { PHONE } from './contacts.ts'
 
 export const MAX_QUANTITY = 99
+
+/**
+ * Правило магазина: через сайт можно заказать не больше чем на эту сумму, в тенге.
+ * Остатков мы не знаем, а крупный заказ нужно согласовать, поэтому его оформляют по телефону.
+ * Сумму проверяют сервер (корзина и консультант) и интерфейс; менять число нужно только здесь.
+ */
+export const MAX_ORDER_TOTAL = 150_000
+
+/** Текст ошибки, если сумма больше разрешённой, иначе null. */
+export function totalError(total: number): string | null {
+  if (total <= MAX_ORDER_TOTAL) return null
+  return `Заказ на сайте не больше ${formatPrice(MAX_ORDER_TOTAL)}, а здесь ${formatPrice(total)}. Крупный заказ оформляют по телефону ${PHONE}.`
+}
 /** Сколько штук одного товара можно заказать через ИИ-консультанта. */
 export const MAX_DRAFT_QUANTITY = 20
 
@@ -67,6 +81,8 @@ export function parseOrder(body: unknown): OrderResult {
   }
 
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+  const tooBig = totalError(total)
+  if (tooBig) return fail(tooBig)
 
   return { ok: true, order: { name, phone, comment, items, total } }
 }
@@ -133,5 +149,9 @@ export function buildDraft(lines: unknown): DraftResult {
     items.push({ id: product.id, name: product.name, price: product.price, quantity: line.quantity })
   }
 
-  return { ok: true, draft: { items, total: items.reduce((sum, item) => sum + item.price * item.quantity, 0) } }
+  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+  const tooBig = totalError(total)
+  if (tooBig) return { ok: false, error: tooBig }
+
+  return { ok: true, draft: { items, total } }
 }

@@ -47,8 +47,9 @@ export function Consultant({ className, cart, onCheckout }: Props) {
       .map((item) => ({ id: item.id, quantity: item.id === id ? quantity : item.quantity }))
       .filter((line) => line.quantity > 0)
     const result = buildDraft(lines)
-    // пустой список: убрали последний товар, карточка исчезает
-    setDraft(result.ok ? result.draft : null)
+    // пустой список: убрали последний товар, карточка исчезает; сумму сверх лимита кнопка «+» не пропустит
+    if (lines.length === 0) setDraft(null)
+    else if (result.ok) setDraft(result.draft)
     // в прошлых репликах остались прежние количества
     setHistory([])
   }
