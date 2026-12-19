@@ -2,7 +2,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { BanknoteIcon, MartiniIcon, MessageCircleIcon, MoonIcon, PhoneIcon, ShoppingCartIcon, SunIcon } from 'lucide-react'
+import { BanknoteIcon, LayoutGridIcon, MartiniIcon, MessageCircleIcon, MoonIcon, PackageIcon, PhoneIcon, ShoppingCartIcon, SunIcon } from 'lucide-react'
 import { useState } from 'react'
 import { categories, formatPrice, products, type Category, type Product } from '../shared/catalog.ts'
 import { Backdrop } from './Backdrop.tsx'
@@ -23,11 +23,12 @@ type Filter = Category | 'Все'
 
 const filters: Filter[] = ['Все', ...categories]
 
-// Товары на первом экране: все сняты в баре, позади них фото самого зала.
-const heroPhotos = [
-  { id: 'cobbler-shaker', className: 'col-span-2 row-span-2', sizes: '(min-width: 1152px) 356px, (min-width: 768px) 31vw, 63vw' },
-  { id: 'rocks-glasses', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
-  { id: 'wine-glass', className: '', sizes: '(min-width: 1152px) 176px, (min-width: 768px) 16vw, 32vw' },
+// Полоса под заголовком: условия заказа и размер каталога (числа считаются по каталогу, а не пишутся вручную).
+const heroFacts = [
+  { icon: BanknoteIcon, title: 'Оплата при получении', text: 'Платите, когда заберёте заказ' },
+  { icon: PhoneIcon, title: 'Подтверждаем по телефону', text: 'Позвоним, чтобы уточнить заказ' },
+  { icon: PackageIcon, title: `${products.length} товаров`, text: 'Цены в каталоге указаны в тенге' },
+  { icon: LayoutGridIcon, title: `${categories.length} категорий`, text: 'От шейкеров до готовых наборов' },
 ]
 
 const plural = new Intl.PluralRules('ru-RU')
@@ -78,12 +79,12 @@ function App() {
       <main>
         <div className="relative isolate">
           <Backdrop name="bar" priority />
-          <section className={`${container} grid items-center gap-6 py-6 md:grid-cols-2 md:gap-8 md:py-20`}>
-            <div className="flex flex-col items-start gap-4">
+          <section className={`${container} flex flex-col gap-10 py-10 md:gap-14 md:py-24`}>
+            <div className="flex max-w-3xl flex-col items-start gap-5">
               <Badge variant="secondary">Домашний бар</Badge>
-              <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">Смешивайте как за стойкой</h1>
-              <p className="max-w-md text-lg text-muted-foreground">Шейкеры, инструменты, бокалы, посуда и готовые наборы для коктейлей дома.</p>
-              <div className="mt-2 flex flex-wrap gap-2">
+              <h1 className="text-5xl font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl">Смешивайте как за стойкой</h1>
+              <p className="max-w-2xl text-lg text-muted-foreground sm:text-xl">Шейкеры, инструменты, бокалы, посуда и готовые наборы для коктейлей дома.</p>
+              <div className="mt-2 flex flex-wrap gap-2 sm:gap-3">
                 <Button asChild size="lg">
                   <a href="#catalog">Смотреть каталог</a>
                 </Button>
@@ -94,24 +95,20 @@ function App() {
                   </a>
                 </Button>
               </div>
-              <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <BanknoteIcon className="size-4" />
-                  Оплата при получении
-                </li>
-                <li className="flex items-center gap-2">
-                  <PhoneIcon className="size-4" />
-                  Подтверждаем заказ по телефону
-                </li>
-              </ul>
             </div>
-            <div className="order-first grid aspect-3/2 grid-cols-3 grid-rows-2 gap-2 md:order-none" aria-hidden="true">
-              {heroPhotos.map(({ id, className, sizes }) => (
-                <div key={id} className={`relative overflow-hidden rounded-xl border bg-muted ${className}`}>
-                  <img className="absolute inset-0 size-full object-cover" fetchPriority={id === 'cobbler-shaker' ? 'high' : 'auto'} sizes={sizes} srcSet={photos[id]?.srcSet} src={photos[id]?.src} alt="" />
-                </div>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {heroFacts.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="flex items-start gap-3 rounded-xl border bg-background/60 p-4 backdrop-blur max-sm:[&:nth-child(n+3)]:hidden">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+                    <Icon className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-medium">{title}</p>
+                    <p className="text-sm text-muted-foreground">{text}</p>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </section>
         </div>
 

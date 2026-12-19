@@ -71,7 +71,7 @@ body::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--background) 60%, transparent), transparent 65%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--background) 60%, transparent), transparent 90%);
 }
 
 /* в середине страницы растворяется и сверху; стена с постерами темнее зала */
