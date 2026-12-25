@@ -3,15 +3,16 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
-import { BotIcon, CircleAlertIcon, LoaderCircleIcon, XIcon } from 'lucide-react'
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { BotIcon, CircleAlertIcon, LoaderCircleIcon, RotateCcwIcon, XIcon } from 'lucide-react'
+import { useCallback, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   CONSULTANT_TIMEOUT_MESSAGE,
   CONSULTANT_TIMEOUT_MS,
   MAX_QUESTION_LENGTH,
-  type ChatTurn,
   type ConsultantReply,
+  type ToolCallLog,
 } from '../shared/search.ts'
+import { CHAT_MEMORY, chatHistory, DRAFT_NOTES, type ChatMessage } from '../shared/chat.ts'
 import { buildDraft, type OrderDraft } from '../shared/order.ts'
 import { availableItems, type MemoryEntry } from '../shared/memory.ts'
 import { DraftCard, type DraftStage } from './DraftCard.tsx'
@@ -21,10 +22,6 @@ import type { useCart } from './useCart.ts'
 import { useMediaQuery } from './useMediaQuery.ts'
 import { useQueryMemory } from './useQueryMemory.ts'
 
-/** Сколько последних реплик и какой длины уходит с вопросом, чтобы консультант понимал «добавь ещё один». */
-const HISTORY_TURNS = 6
-const HISTORY_TURN_LENGTH = 1000
-
 interface Props {
   className: string
   cart: ReturnType<typeof useCart>
@@ -32,20 +29,66 @@ interface Props {
   onCheckout: () => void
 }
 
-/** Кнопка «Консультант» и панель с вопросом, ответом, черновиком заказа и журналом вызовов функции. */
+/** Журнал вызовов функций под ответом: что попросила модель и что сделал код. */
+function Journal({ calls, open }: { calls: ToolCallLog[]; open: boolean }) {
+  return (
+    <details open={open} className="mt-1 text-xs text-muted-foreground">
+      <summary className="cursor-pointer font-medium">Журнал</summary>
+      {calls.length === 0 ? (
+        <p className="mt-1">без функции</p>
+      ) : (
+        <ol className="mt-1 flex flex-col gap-2">
+          {calls.map((call, index) => (
+            <li key={index}>
+              <code className="break-all">
+                {call.name}({JSON.stringify(call.args)})
+              </code>
+              <br />
+              {call.count !== undefined && `товаров: ${call.count}`}
+              {call.result !== undefined && `ответ: ${call.result}`}
+              {call.error && <span className="block text-destructive">{call.error}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </details>
+  )
+}
+
+const questionBubble = 'max-w-[85%] self-end rounded-2xl rounded-br-sm bg-primary px-3 py-2 text-base whitespace-pre-wrap text-primary-foreground'
+
+/** Кнопка «Консультант» и панель с перепиской, черновиком заказа и полем вопроса. */
 export function Consultant({ className, cart, onCheckout }: Props) {
   const wide = useMediaQuery('(min-width: 640px)')
   const [open, setOpen] = useState(false)
-  // вопрос, последний ответ и черновик остаются, если панель закрыть и открыть снова
+  // переписка, набранный вопрос и черновик остаются, если панель закрыть и открыть снова; после перезагрузки страницы — нет
   const [question, setQuestion] = useState('')
-  const [reply, setReply] = useState<ConsultantReply | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [error, setError] = useState('')
-  const [sending, setSending] = useState(false)
+  /** Вопрос, на который ждём ответ. */
+  const [pending, setPending] = useState('')
+  const sending = pending !== ''
   const [draft, setDraft] = useState<OrderDraft | null>(null)
   const [stage, setStage] = useState<DraftStage>('draft')
-  const [history, setHistory] = useState<ChatTurn[]>([])
   // прошлые вопросы покупателя: только в этом браузере, правила — в shared/memory.ts
   const memory = useQueryMemory()
+
+  const lastQuestion = messages.findLastIndex(({ role }) => role === 'user')
+  const lastAnswer = messages.findLastIndex(({ role }) => role === 'assistant')
+  // новый вопрос встаёт наверх ленты: ответ читается с начала, черновик — под ним
+  const showQuestion = useCallback((element: HTMLElement | null) => element?.scrollIntoView({ block: 'start' }), [])
+
+  /** Действие с черновиком кнопками: видно в переписке, и консультант о нём помнит. */
+  function note(text: string) {
+    setMessages((list) => (list.length > 0 ? [...list, { role: 'note', text }] : list))
+  }
+
+  function restart() {
+    setMessages([])
+    setDraft(null)
+    setStage('draft')
+    setError('')
+  }
 
   /** Прошлый вопрос попадает в поле, а ответ консультант даёт заново: цены он берёт из каталога, не из памяти. */
   function pickQuestion(text: string) {
@@ -67,12 +110,16 @@ export function Consultant({ className, cart, onCheckout }: Props) {
     setError('')
     setDraft(result.draft)
     setStage('draft')
-    setHistory([])
     setQuestion('')
-    setReply({
-      answer: 'Черновик собран по вашему прошлому заказу. Проверьте состав и цены, при необходимости измените количество кнопками и нажмите «Собрать заказ».',
-      calls: [{ name: 'buildDraft', args: { items: lines }, result: 'названия и цены взяты из каталога' }],
-    })
+    setMessages((list) => [
+      ...list,
+      { role: 'user', text: entry.text },
+      {
+        role: 'assistant',
+        text: 'Черновик собран по вашему прошлому заказу. Проверьте состав и цены, при необходимости измените количество кнопками и нажмите «Собрать заказ».',
+        calls: [{ name: 'buildDraft', args: { items: lines }, result: 'названия и цены взяты из каталога' }],
+      },
+    ])
   }
 
   function changeQuantity(id: string, quantity: number) {
@@ -81,17 +128,17 @@ export function Consultant({ className, cart, onCheckout }: Props) {
       .filter((line) => line.quantity > 0)
     const result = buildDraft(lines)
     // пустой список: убрали последний товар, карточка исчезает; сумму сверх лимита кнопка «+» не пропустит
-    if (lines.length === 0) setDraft(null)
-    else if (result.ok) setDraft(result.draft)
-    // в прошлых репликах остались прежние количества
-    setHistory([])
+    if (lines.length === 0) {
+      setDraft(null)
+      note(DRAFT_NOTES.emptied)
+    } else if (result.ok) setDraft(result.draft)
   }
 
   function changeStage(next: DraftStage) {
     setStage(next)
     if (next === 'final') track('assemble')
-    // после отмены консультант не должен вспоминать отменённый состав
-    if (next === 'cancelled') setHistory([])
+    // без пометки консультант вернул бы отменённые товары в следующий черновик
+    if (next === 'cancelled') note(DRAFT_NOTES.cancelled)
   }
 
   /** Покупатель подтвердил итоговый заказ: товары добавляются к корзине, имя и телефон он вводит там. */
@@ -99,8 +146,7 @@ export function Consultant({ className, cart, onCheckout }: Props) {
     track('to_cart')
     for (const item of draft?.items ?? []) cart.setQuantity(item.id, cart.quantityOf(item.id) + item.quantity)
     setDraft(null)
-    setReply(null)
-    setHistory([])
+    note(DRAFT_NOTES.moved)
     setQuestion('')
     setOpen(false)
     onCheckout()
@@ -114,9 +160,14 @@ export function Consultant({ className, cart, onCheckout }: Props) {
     setDraft(current)
     if (!current) setStage('draft')
 
-    setSending(true)
+    setPending(text)
     setError('')
-    setReply(null)
+    setQuestion('')
+    // если ответа нет, вопрос возвращается в поле, если там ещё не набрали новый
+    const fail = (message: string) => {
+      setError(message)
+      setQuestion((typed) => typed || text)
+    }
     try {
       const response = await fetch('/api/consultant', {
         method: 'POST',
@@ -125,37 +176,29 @@ export function Consultant({ className, cart, onCheckout }: Props) {
           question: text,
           drafts: true,
           session: funnelSession(),
-          history,
+          history: chatHistory(messages),
           draft: current?.items.map(({ id, quantity }) => ({ id, quantity })),
         }),
         // запас сверх срока сервера: сработает, только если зависла сама связь
         signal: AbortSignal.timeout(CONSULTANT_TIMEOUT_MS + 5_000),
       })
       const data: Partial<ConsultantReply> & { error?: string } = await response.json()
-      if (!response.ok || data.answer === undefined) setError(data.error ?? 'Не удалось получить ответ')
+      if (!response.ok || data.answer === undefined) fail(data.error ?? 'Не удалось получить ответ')
       else {
+        const answer = data.answer
         const calls = data.calls ?? []
-        setReply({ answer: data.answer, calls })
-        memory.add({ question: text, answer: data.answer, calls, draft: data.draft })
+        setMessages((list) => [...list, { role: 'user', text }, { role: 'assistant', text: answer, calls }])
+        memory.add({ question: text, answer, calls, draft: data.draft })
         if (data.draft) {
           setDraft(data.draft)
           setStage('draft')
         }
-        const turns: ChatTurn[] = [
-          { role: 'user', content: text },
-          { role: 'assistant', content: data.answer.slice(0, HISTORY_TURN_LENGTH) },
-        ]
-        // Обновлённый черновик помнит всё сам, а числа из старых реплик сбивают модель: она возвращает прежнее количество.
-        // Реплики нужны, только пока консультант о чём-то спрашивает.
-        const settled = data.draft !== undefined && !data.answer.includes('?')
-        setHistory(settled ? [] : [...history, ...turns].slice(-HISTORY_TURNS))
-        setQuestion('')
       }
     } catch (cause) {
       const late = cause instanceof Error && cause.name === 'TimeoutError'
-      setError(late ? CONSULTANT_TIMEOUT_MESSAGE : 'Нет связи с сервером, попробуйте ещё раз')
+      fail(late ? CONSULTANT_TIMEOUT_MESSAGE : 'Нет связи с сервером, попробуйте ещё раз')
     } finally {
-      setSending(false)
+      setPending('')
     }
   }
 
@@ -188,56 +231,53 @@ export function Consultant({ className, cart, onCheckout }: Props) {
           event.preventDefault()
           document.getElementById('consultant-question')?.focus()
         }}
-        className="gap-0 overflow-y-auto data-[side=bottom]:max-h-[92dvh] data-[side=bottom]:rounded-t-2xl data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        className="gap-0 data-[side=bottom]:max-h-[92dvh] data-[side=bottom]:rounded-t-2xl data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
-        <SheetHeader className="sticky top-0 z-10 flex-row items-center justify-between bg-popover">
+        <SheetHeader className="shrink-0 flex-row items-center justify-between gap-2 border-b">
           <SheetTitle className="text-lg">Консультант</SheetTitle>
-          <SheetClose asChild>
-            <Button variant="ghost" size="icon-lg" aria-label="Закрыть консультанта">
-              <XIcon />
-            </Button>
-          </SheetClose>
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={restart} disabled={sending}>
+                <RotateCcwIcon data-icon="inline-start" />
+                Начать заново
+              </Button>
+            )}
+            <SheetClose asChild>
+              <Button variant="ghost" size="icon-lg" aria-label="Закрыть консультанта">
+                <XIcon />
+              </Button>
+            </SheetClose>
+          </div>
         </SheetHeader>
 
-        <div className="flex flex-col gap-4 px-4 pb-[calc(24px+env(safe-area-inset-bottom))]">
-          <form className="flex flex-col gap-2" onSubmit={submit}>
-            <Label htmlFor="consultant-question">Ваш вопрос</Label>
-            <Textarea
-              id="consultant-question"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              onKeyDown={submitOnEnter}
-              maxLength={MAX_QUESTION_LENGTH}
-              rows={3}
-              placeholder="Например: что подарить бармену до 5000 ₸?"
-            />
-            <p className="text-right text-xs text-muted-foreground">
-              {question.length} / {MAX_QUESTION_LENGTH}
-            </p>
-            <Button type="submit" size="lg" disabled={sending || !question.trim()}>
-              {sending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}
-              {sending ? 'Ищем ответ…' : 'Спросить'}
-            </Button>
-          </form>
-
-          <QueryHints
-            entries={memory.entries}
-            typed={question}
-            disabled={sending}
-            onPick={pickQuestion}
-            onDraft={draftFromMemory}
-            onClear={memory.clear}
-          />
-
-          {error && (
-            <Alert variant="destructive">
-              <CircleAlertIcon />
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          <div aria-live="polite">
-            {reply && <p className="text-base whitespace-pre-wrap">{reply.answer}</p>}
+        <div className="min-h-0 flex-auto overflow-y-auto">
+          <div className="flex flex-col gap-3 px-4 py-3">
+            {!question.trim() && (
+              <QueryHints entries={memory.entries} typed="" disabled={sending} onPick={pickQuestion} onDraft={draftFromMemory} onClear={memory.clear} />
+            )}
+            <div role="log" aria-label="Переписка с консультантом" className="flex flex-col gap-3 empty:hidden">
+              {messages.map((message, index) =>
+                message.role === 'user' ? (
+                  <p key={index} ref={!sending && index === lastQuestion ? showQuestion : undefined} className={questionBubble}>
+                    {message.text}
+                  </p>
+                ) : message.role === 'note' ? (
+                  <p key={index} className="self-center text-center text-xs text-muted-foreground">
+                    {message.text}
+                  </p>
+                ) : (
+                  <div key={index} className="max-w-full self-start rounded-2xl rounded-bl-sm bg-muted px-3 py-2">
+                    <p className="text-base whitespace-pre-wrap">{message.text}</p>
+                    <Journal calls={message.calls ?? []} open={index === lastAnswer} />
+                  </div>
+                ),
+              )}
+              {sending && (
+                <p key="pending" ref={showQuestion} className={questionBubble}>
+                  {pending}
+                </p>
+              )}
+            </div>
             {draft && (
               <DraftCard
                 draft={draft}
@@ -250,29 +290,46 @@ export function Consultant({ className, cart, onCheckout }: Props) {
                 onConfirm={checkout}
               />
             )}
-            {reply && (
-              <div className="mt-4 border-t pt-3 text-xs text-muted-foreground">
-                <h3 className="mb-1 font-medium text-foreground">Журнал</h3>
-                {reply.calls.length === 0 ? (
-                  <p>без функции</p>
-                ) : (
-                  <ol className="flex flex-col gap-2">
-                    {reply.calls.map((call, index) => (
-                      <li key={index}>
-                        <code className="break-all">
-                          {call.name}({JSON.stringify(call.args)})
-                        </code>
-                        <br />
-                        {call.count !== undefined && `товаров: ${call.count}`}
-                        {call.result !== undefined && `ответ: ${call.result}`}
-                        {call.error && <span className="block text-destructive">{call.error}</span>}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            )}
           </div>
+        </div>
+
+        <div className="flex shrink-0 flex-col gap-2 border-t px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))]">
+          {error && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          {question.trim() && (
+            <div className="max-h-[28dvh] overflow-y-auto empty:hidden">
+              <QueryHints entries={memory.entries} typed={question} disabled={sending} onPick={pickQuestion} onDraft={draftFromMemory} onClear={memory.clear} />
+            </div>
+          )}
+          <form className="flex flex-col gap-2" onSubmit={submit}>
+            <Label htmlFor="consultant-question" className="sr-only">
+              Ваш вопрос
+            </Label>
+            <Textarea
+              id="consultant-question"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={submitOnEnter}
+              maxLength={MAX_QUESTION_LENGTH}
+              rows={2}
+              className="max-h-32"
+              placeholder="Например: что подарить бармену до 5000 ₸?"
+            />
+            <p className="flex justify-between gap-2 text-xs text-muted-foreground">
+              <span>Помню последние {CHAT_MEMORY} сообщений</span>
+              <span>
+                {question.length} / {MAX_QUESTION_LENGTH}
+              </span>
+            </p>
+            <Button type="submit" size="lg" disabled={sending || !question.trim()}>
+              {sending && <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />}
+              {sending ? 'Ищем ответ…' : 'Спросить'}
+            </Button>
+          </form>
         </div>
       </SheetContent>
     </Sheet>

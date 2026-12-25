@@ -6,7 +6,7 @@ import { consult } from './consultant.ts'
 import { recordFunnel } from './funnel.ts'
 import { findOrder } from './orders.ts'
 
-const MAX_BODY_LENGTH = 10_000
+const MAX_BODY_LENGTH = 16_000
 
 function error(status: number, message: string, headers?: HeadersInit): Response {
   return Response.json({ error: message }, { status, headers })

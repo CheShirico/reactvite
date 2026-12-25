@@ -1,5 +1,6 @@
 // ИИ-консультант: модель сама решает, когда вызвать поиск по каталогу, узнать время, проверить статус заказа или подготовить черновик заказа (function calling).
 import { categories } from '../shared/catalog.ts'
+import { DRAFT_NOTES, stripPrices } from '../shared/chat.ts'
 import { BAR_HOURS, PHONE, SHOP_HOURS } from '../shared/contacts.ts'
 import { formatPrice } from '../shared/catalog.ts'
 import { MAX_DRAFT_QUANTITY, MAX_ORDER_TOTAL, type OrderDraft } from '../shared/order.ts'
@@ -16,16 +17,30 @@ const hoursLine = (hours: typeof SHOP_HOURS) => hours.map(({ days, time }) => `$
 /** Есть только у того, кто умеет показать черновик: что в нём сейчас. */
 type Ordering = { draft?: OrderDraft }
 
+const draftItems = (draft: OrderDraft) => draft.items.map(({ name, quantity }) => `${name} — ${quantity} шт.`).join('; ')
+
 const draftLine = (draft?: OrderDraft) =>
   draft
-    ? `Сейчас в черновике: ${draft.items.map(({ name, quantity }) => `${name} — ${quantity} шт.`).join('; ')}. Этот состав главнее прошлых реплик: покупатель мог изменить его кнопками.`
+    ? `Сейчас в черновике: ${draftItems(draft)}. Этот состав главнее прошлых реплик: покупатель мог изменить его кнопками.`
     : 'Черновик сейчас пуст.'
+
+/**
+ * В переписке остаются старые количества и убранные товары, и модель возвращает их в черновик. Поэтому при разговоре
+ * с историей то, что в черновике сейчас, повторяется прямо у вопроса.
+ */
+function draftRemark(history: ChatTurn[], draft?: OrderDraft): string | undefined {
+  if (history.length === 0) return undefined
+  if (draft) return `сейчас в черновике ${draftItems(draft)}.`
+  const discarded = history.some(({ content }) => Object.values(DRAFT_NOTES).some((note) => content.includes(note)))
+  return discarded ? 'черновик пуст, прежние товары из него убраны. Клади в него только то, о чём покупатель просит сейчас.' : undefined
+}
 
 const systemPrompt = (ordering?: Ordering) => [
   'Ты консультант интернет-магазина барных аксессуаров The Old Bricks Bar. Отвечай на языке покупателя (по умолчанию по-русски), вежливо, на «вы», коротко и по делу, простым текстом без разметки. Предлагай не больше шести вариантов.',
   'Прежде чем ответить о товаре, цене, наличии или подарке, обязательно вызови find_products, даже если уверен, что такого товара нет. Нет подходящей категории — вызывай без category.',
   'Ты не знаешь, что есть в каталоге, пока не вызвал функцию. Прежде чем сказать, что товара нет, найди его по всему каталогу без category.',
   'Названия и цены товаров бери только из ответа функции find_products. Не придумывай товары, цены, скидки и характеристики и не бери их из своих знаний.',
+  'Из прошлых ответов цены вырезаны: если нужна цена, снова вызови find_products.',
   'Если функция ничего не нашла, прямо скажи, что таких товаров в каталоге нет. Не придумывай условия продажи (поштучно, скидки, комплектацию), которых нет в описании товара.',
   'Если спрашивают о времени, дате или дне недели, обязательно вызови get_time и назови то, что она вернула. Сам ты времени не знаешь, а время из прошлых реплик уже устарело.',
   `График работы магазина: ${hoursLine(SHOP_HOURS)}.`,
@@ -140,10 +155,13 @@ export async function consult(
   // один срок на весь разговор с моделью; гонка нужна на случай, если модель не отреагирует на signal
   const deadline = AbortSignal.timeout(timeoutMs)
   const expired = new Promise<never>((_, reject) => deadline.addEventListener('abort', () => reject(deadline.reason), { once: true }))
+  const remark = ordering && draftRemark(history, ordering.draft)
+  const asked = remark ? `${question}\n(Пометка сайта: ${remark})` : question
   const messages: Input['messages'] = [
     { role: 'system', content: systemPrompt(ordering) },
-    ...history,
-    { role: 'user', content: question },
+    // цены из памяти не берутся: из прошлых ответов они вырезаны, остаются названия и их порядок
+    ...history.map((turn) => (turn.role === 'assistant' ? { ...turn, content: stripPrices(turn.content) } : turn)),
+    { role: 'user', content: asked },
   ]
   const calls: ToolCallLog[] = []
   let draft: OrderDraft | undefined
