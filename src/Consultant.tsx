@@ -46,6 +46,7 @@ function Journal({ calls, open }: { calls: ToolCallLog[]; open: boolean }) {
               <br />
               {call.count !== undefined && `товаров: ${call.count}`}
               {call.result !== undefined && `ответ: ${call.result}`}
+              {call.forced && <span className="block">вызвал код: в ответе были цены без поиска</span>}
               {call.error && <span className="block text-destructive">{call.error}</span>}
             </li>
           ))}

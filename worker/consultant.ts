@@ -1,6 +1,6 @@
 // ИИ-консультант: модель сама решает, когда вызвать поиск по каталогу, узнать время, проверить статус заказа или подготовить черновик заказа (function calling).
 import { categories } from '../shared/catalog.ts'
-import { DRAFT_NOTES, stripPrices } from '../shared/chat.ts'
+import { DRAFT_NOTES, hasPrice, stripPrices } from '../shared/chat.ts'
 import { BAR_HOURS, PHONE, SHOP_HOURS } from '../shared/contacts.ts'
 import { formatPrice } from '../shared/catalog.ts'
 import { MAX_DRAFT_QUANTITY, MAX_ORDER_TOTAL, type OrderDraft } from '../shared/order.ts'
@@ -11,6 +11,8 @@ import { CONSULTANT_TIMEOUT_MS, FIND_PRODUCTS, GET_ORDER_STATUS, GET_TIME, PREPA
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'
 /** Сколько раз подряд модель может просить функцию, прежде чем обязана ответить. */
 const MAX_TOOL_ROUNDS = 3
+/** Функции, ответ которых содержит настоящие цены. */
+const PRICE_SOURCES = [FIND_PRODUCTS, PREPARE_ORDER, GET_ORDER_STATUS]
 
 const hoursLine = (hours: typeof SHOP_HOURS) => hours.map(({ days, time }) => `${days}: ${time}`).join('; ')
 
@@ -166,6 +168,7 @@ export async function consult(
   ]
   const calls: ToolCallLog[] = []
   let draft: OrderDraft | undefined
+  let pricesChecked = false
 
   for (let round = 0; ; round++) {
     const mayCall = round < MAX_TOOL_ROUNDS
@@ -186,7 +189,17 @@ export async function consult(
     if (requested.length === 0) {
       const answer = message?.content?.trim()
       if (!answer) throw new Error('Модель вернула пустой ответ')
-      return { answer, calls, draft }
+      // Инструкции брать цены из функции модель в длинном разговоре не всегда слушается и выдумывает их. Поэтому,
+      // если в ответе есть сумма, а цен в этот раз ни одна функция не давала, код сам ищет по каталогу,
+      // отдаёт результат модели и просит ответить заново.
+      const sourced = calls.some(({ name, error }) => PRICE_SOURCES.includes(name) && !error)
+      if (pricesChecked || sourced || !hasPrice(answer)) return { answer, calls, draft }
+      pricesChecked = true
+      const found = await runToolCall(FIND_PRODUCTS, '{}')
+      messages.push({ role: 'assistant', content: '', tool_calls: [{ id: 'price_check', type: 'function', function: { name: FIND_PRODUCTS, arguments: found.argumentsJson } }] })
+      messages.push({ role: 'tool', tool_call_id: 'price_check', content: found.content })
+      calls.push({ ...found.log, forced: true })
+      continue
     }
 
     const results = await Promise.all(

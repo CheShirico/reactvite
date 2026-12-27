@@ -46,6 +46,8 @@ export interface ToolCallLog {
   /** Что вернул код, если это не товары (get_time, prepare_order, get_order_status). */
   result?: string
   error?: string
+  /** Вызов добавил код, а не модель: в ответе были цены, а поиска не было. */
+  forced?: boolean
 }
 
 export interface ConsultantReply {

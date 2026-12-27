@@ -44,6 +44,9 @@ const PRICE = new RegExp(
   'giu',
 )
 
+/** Есть ли в тексте сумма в тенге. */
+export const hasPrice = (text: string) => text.search(PRICE) !== -1
+
 /** Убирает из прошлого ответа суммы в тенге. Названия товаров и их порядок остаются: по ним понятно, что такое «второй». */
 export function stripPrices(text: string): string {
   const stripped = text.replace(PRICE, '').trim()
