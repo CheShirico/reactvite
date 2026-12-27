@@ -1,0 +1,203 @@
+// «Фотостудия»: вход владельца, перевод промпта, новые версии фото и замена фото на сайте.
+import { productsById } from '../shared/catalog.ts'
+import { MAX_PROMPT_LENGTH, OUTPUT_SIZE, type ProductVersions } from '../shared/studio.ts'
+
+const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
+const TRANSLATE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
+const MAX_UPLOAD_BYTES = 1_500_000
+const COOKIE = 'studio'
+const SESSION_SECONDS = 30 * 24 * 60 * 60
+
+const json = (body: unknown, status = 200, headers?: HeadersInit) => Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } })
+const error = (status: number, message: string) => json({ error: message }, status)
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** Значение cookie выводится из пароля: смена пароля отменяет все входы. */
+const sessionToken = (password: string) => sha256(`studio-session:${password}`)
+
+async function isOwner(request: Request, password: string): Promise<boolean> {
+  const cookie = request.headers.get('cookie')?.match(new RegExp(`(?:^|;\\s*)${COOKIE}=([0-9a-f]{64})`))?.[1]
+  return cookie !== undefined && cookie === (await sessionToken(password))
+}
+
+async function login(request: Request, env: Env, password: string): Promise<Response> {
+  // подбор пароля: те же 5 попыток в минуту с адреса, что и у консультанта, но отдельный счётчик
+  const address = request.headers.get('cf-connecting-ip') ?? 'local'
+  if (!(await env.VISITOR_LIMIT.limit({ key: `studio:${address}` })).success) return error(429, 'Слишком много попыток. Подождите минуту.')
+
+  const body = (await request.json().catch(() => null)) as { password?: unknown } | null
+  if (typeof body?.password !== 'string' || (await sha256(body.password)) !== (await sha256(password))) return error(401, 'Неверный пароль')
+
+  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : ''
+  return json({}, 200, { 'set-cookie': `${COOKIE}=${await sessionToken(password)}; Path=/api/studio; Max-Age=${SESSION_SECONDS}; HttpOnly; SameSite=Strict${secure}` })
+}
+
+async function translate(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { prompt?: unknown } | null
+  const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : ''
+  if (!prompt) return error(400, 'Напишите промпт')
+  if (prompt.length > MAX_PROMPT_LENGTH) return error(400, `Промпт не длиннее ${MAX_PROMPT_LENGTH} символов`)
+
+  const result = (await env.AI.run(TRANSLATE_MODEL, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Translate the user message from Russian into English. It is a prompt for an image editing model that edits a product photo. Keep every detail and add nothing. If it is already English, return it unchanged. Reply with the translation only.',
+      },
+      { role: 'user', content: prompt },
+    ],
+    temperature: 0,
+    max_completion_tokens: 1000,
+    // без рассуждений: перевод нужен сразу
+    chat_template_kwargs: { enable_thinking: false },
+  })) as { choices?: { message?: { content?: string | null } }[] }
+
+  const translation = result.choices?.[0]?.message?.content?.trim()
+  if (!translation) return error(502, 'Не удалось перевести промпт, попробуйте ещё раз')
+  return json({ translation })
+}
+
+/** PNG, JPEG или WebP по первым байтам. */
+function imageType(bytes: Uint8Array): string | null {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png'
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg'
+  if (bytes[0] === 0x52 && bytes[8] === 0x57) return 'image/webp'
+  return null
+}
+
+async function readImage(value: unknown): Promise<File | null> {
+  // в типах FormData значение — строка или File
+  if (!(value instanceof File) || value.size === 0 || value.size > MAX_UPLOAD_BYTES) return null
+  return imageType(new Uint8Array(await value.slice(0, 12).arrayBuffer())) ? value : null
+}
+
+async function createVersion(request: Request, env: Env): Promise<Response> {
+  const form = await request.formData().catch(() => null)
+  const productId = String(form?.get('productId') ?? '')
+  const promptRu = String(form?.get('promptRu') ?? '').trim()
+  const promptEn = String(form?.get('promptEn') ?? '').trim()
+  const source = await readImage(form?.get('image'))
+  if (!productsById.has(productId) || !source) return error(400, 'Некорректный запрос')
+  if (!promptRu || !promptEn || promptRu.length > MAX_PROMPT_LENGTH || promptEn.length > MAX_PROMPT_LENGTH * 3) return error(400, 'Некорректный промпт')
+
+  const input = new FormData()
+  input.append('prompt', promptEn)
+  input.append('input_image_0', source)
+  input.append('width', String(OUTPUT_SIZE))
+  input.append('height', String(OUTPUT_SIZE))
+  // FormData не отдаёт своё тело и boundary напрямую: сериализуем через Response
+  const multipart = new Response(input)
+
+  const result = (await env.AI.run(IMAGE_MODEL, {
+    multipart: { body: multipart.body!, contentType: multipart.headers.get('content-type')! },
+  })) as { image?: string }
+  if (!result.image) return error(502, 'Модель не вернула картинку, попробуйте ещё раз')
+
+  const bytes = Uint8Array.from(atob(result.image), (char) => char.charCodeAt(0))
+  const mime = imageType(bytes)
+  // одна строка D1 — не больше 2 МБ
+  if (!mime || bytes.length > 1_900_000) {
+    console.error('Неподходящая картинка от модели', mime, bytes.length)
+    return error(502, 'Картинку не удалось сохранить, попробуйте ещё раз')
+  }
+
+  const { meta } = await env.DB.prepare('INSERT INTO photo_versions (product_id, prompt_ru, prompt_en, image, mime) VALUES (?, ?, ?, ?, ?)')
+    .bind(productId, promptRu, promptEn, bytes, mime)
+    .run()
+  return json({ id: meta.last_row_id }, 201)
+}
+
+async function listVersions(env: Env, productId: string): Promise<Response> {
+  const [versions, onSite] = await Promise.all([
+    env.DB.prepare(
+      'SELECT id, prompt_ru AS promptRu, prompt_en AS promptEn, mime, created_at AS createdAt FROM photo_versions WHERE product_id = ? ORDER BY id DESC',
+    )
+      .bind(productId)
+      .all<ProductVersions['versions'][number]>(),
+    env.DB.prepare('SELECT version_id FROM site_photos WHERE product_id = ?').bind(productId).first<number>('version_id'),
+  ])
+  return json({ versions: versions.results, onSite } satisfies ProductVersions)
+}
+
+/** D1 отдаёт BLOB массивом чисел. */
+function imageResponse(row: { image: number[]; mime: string } | null, cache: string): Response {
+  if (!row) return error(404, 'Не найдено')
+  return new Response(new Uint8Array(row.image), { headers: { 'content-type': row.mime, 'cache-control': cache, 'x-content-type-options': 'nosniff' } })
+}
+
+/** Ставит версию на сайт. Картинку, уменьшенную до размера каталога, присылает страница. */
+async function replaceOnSite(request: Request, env: Env): Promise<Response> {
+  const form = await request.formData().catch(() => null)
+  const versionId = Number(form?.get('versionId'))
+  const image = await readImage(form?.get('image'))
+  if (!Number.isInteger(versionId) || !image) return error(400, 'Некорректный запрос')
+
+  const bytes = new Uint8Array(await image.arrayBuffer())
+  const { meta } = await env.DB.prepare(
+    `INSERT INTO site_photos (product_id, version_id, image, mime)
+     SELECT product_id, id, ?, ? FROM photo_versions WHERE id = ?
+     ON CONFLICT (product_id) DO UPDATE SET version_id = excluded.version_id, image = excluded.image, mime = excluded.mime`,
+  )
+    .bind(bytes, imageType(bytes), versionId)
+    .run()
+  return meta.changes > 0 ? json({}) : error(404, 'Версия не найдена')
+}
+
+async function route(request: Request, env: Env, path: string): Promise<Response> {
+  const password = env.STUDIO_PASSWORD
+  if (!password) return error(503, 'Пароль студии не задан: добавьте секрет STUDIO_PASSWORD')
+
+  // чужая страница не должна менять что-либо от имени вошедшего владельца
+  const origin = request.headers.get('origin')
+  if (request.method !== 'GET' && origin !== null && origin !== new URL(request.url).origin) return error(403, 'Запрещено')
+
+  const action = `${request.method} ${path}`
+  if (action === 'POST /login') return login(request, env, password)
+  if (!(await isOwner(request, password))) return error(401, 'Нужен вход')
+
+  if (action === 'POST /translate') return translate(request, env)
+  if (action === 'POST /versions') return createVersion(request, env)
+  if (action === 'POST /site') return replaceOnSite(request, env)
+
+  const product = path.match(/^\/products\/([a-z0-9-]+)$/)?.[1]
+  if (product) {
+    if (request.method === 'GET') return listVersions(env, product)
+    // вернуть на сайт исходное фото
+    if (request.method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM site_photos WHERE product_id = ?').bind(product).run()
+      return json({})
+    }
+  }
+
+  const version = path.match(/^\/versions\/(\d+)\/image$/)?.[1]
+  if (version && request.method === 'GET') {
+    const row = await env.DB.prepare('SELECT image, mime FROM photo_versions WHERE id = ?').bind(Number(version)).first<{ image: number[]; mime: string }>()
+    return imageResponse(row, 'private, max-age=31536000, immutable')
+  }
+
+  return error(404, 'Не найдено')
+}
+
+export async function handleStudio(request: Request, env: Env, path: string): Promise<Response> {
+  try {
+    return await route(request, env, path)
+  } catch (cause) {
+    console.error('Фотостудия: ошибка', cause)
+    return error(502, cause instanceof Error ? `Не получилось: ${cause.message}` : 'Не получилось, попробуйте ещё раз')
+  }
+}
+
+/** Публичная часть: какие фото заменены и сами картинки. */
+export async function handlePhotos(env: Env, path: string): Promise<Response> {
+  if (path === '') {
+    const { results } = await env.DB.prepare('SELECT product_id, version_id FROM site_photos').all<{ product_id: string; version_id: number }>()
+    return Response.json(Object.fromEntries(results.map((row) => [row.product_id, row.version_id])), { headers: { 'cache-control': 'no-cache' } })
+  }
+  const row = await env.DB.prepare("SELECT image, mime FROM site_photos WHERE product_id = ?").bind(path.slice(1)).first<{ image: number[]; mime: string }>()
+  return imageResponse(row, 'public, max-age=86400')
+}

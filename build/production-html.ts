@@ -13,25 +13,32 @@ export function productionHtml(): Plugin {
     generateBundle: {
       order: 'post',
       handler(_options, bundle) {
-        const page = bundle['index.html']
-        if (page?.type !== 'asset') this.error('index.html не найден в сборке')
+        const inlined = new Set<string>()
+        const scripts = new Set<string>()
+        // index.html — магазин, studio.html — «Фотостудия»
+        for (const name of ['index.html', 'studio.html']) {
+          const page = bundle[name]
+          if (page?.type !== 'asset') this.error(`${name} не найден в сборке`)
 
-        // браузер считает хеш по тексту с переводами строк LF
-        let html = String(page.source).replace(/\r\n/g, '\n')
-        html = html.replace(/<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/g, (tag, fileName: string) => {
-          const style = bundle[fileName]
-          if (style?.type !== 'asset') return tag
-          delete bundle[fileName]
-          return `<style>${style.source}</style>`
-        })
-        page.source = html
+          // браузер считает хеш по тексту с переводами строк LF
+          let html = String(page.source).replace(/\r\n/g, '\n')
+          html = html.replace(/<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/g, (tag, fileName: string) => {
+            const style = bundle[fileName]
+            if (style?.type !== 'asset') return tag
+            inlined.add(fileName)
+            return `<style>${style.source}</style>`
+          })
+          page.source = html
 
-        const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-          ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
-        )
+          for (const [, code] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+            scripts.add(`'sha256-${createHash('sha256').update(code).digest('base64')}'`)
+          }
+        }
+        // удаляем только после обеих страниц: стили у них общие
+        for (const fileName of inlined) delete bundle[fileName]
         const policy = [
           "default-src 'self'",
-          `script-src 'self' ${hashes.join(' ')}`,
+          `script-src 'self' ${[...scripts].join(' ')}`,
           // style-src с 'unsafe-inline': встроенные стили страницы и компонентов Radix
           "style-src 'self' 'unsafe-inline'",
           "img-src 'self' data:",

@@ -1,7 +1,9 @@
 import { cn } from '@/lib/utils'
 import type { Product } from '../shared/catalog.ts'
+import { sitePhotoUrl } from '../shared/studio.ts'
 import { photos } from './photos.ts'
 import { ProductArt } from './ProductArt.tsx'
+import { useSitePhotos } from './sitePhotos.ts'
 
 interface Props {
   product: Product
@@ -12,7 +14,9 @@ interface Props {
 
 /** Фото товара, а если его нет — рисунок. Название всегда есть рядом текстом, поэтому картинка декоративная. */
 export function ProductImage({ product, className, sizes }: Props) {
-  const photo = photos[product.id]
+  const version = useSitePhotos()[product.id]
+  // заменённое в «Фотостудии» фото — один файл 640 px без набора размеров
+  const photo = version ? { src: sitePhotoUrl(product.id, version), srcSet: undefined } : photos[product.id]
 
   return (
     <div className={cn('relative grid place-items-center overflow-hidden bg-muted text-muted-foreground', className)}>

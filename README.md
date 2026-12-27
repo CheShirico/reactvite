@@ -9,6 +9,7 @@ React + TypeScript + Vite с [Cloudflare Vite plugin](https://developers.cloudfl
 - `public/robots.txt`, `sitemap.xml`, `llms.txt`, `canonical` в `index.html` — содержат адрес сайта, поменяйте при смене домена
 - `build/production-html.ts` — при сборке встраивает стили и создаёт заголовки безопасности (`_headers`)
 - `src/useWebMcp.ts` — инструменты для ИИ-агентов (WebMCP)
+- `studio.html`, `src/studio/`, `worker/studio.ts` — «Фотостудия» по адресу `/studio`, только для владельца: выбираете товар, пишете промпт по-русски, `@cf/google/gemma-4-26b-a4b-it` переводит его на английский, `@cf/black-forest-labs/flux-2-klein-4b` создаёт новую версию из исходного фото. Версии и фото, поставленные на сайт, лежат в D1 (`migrations/0004_photo_studio.sql`). Вход по паролю из секрета `STUDIO_PASSWORD` (локально — в `.dev.vars`); без него студия закрыта
 - `shared/order.ts` — проверка заказа и расчёт суммы
 - `shared/guide.ts` — общие сведения о видах товаров для консультанта, с источниками (см. «Диалог о замене шейкера»)
 - `worker/consultant.ts`, `shared/search.ts` и `src/Consultant.tsx` — ИИ-консультант: Workers AI (`@cf/google/gemma-4-26b-a4b-it`) сам вызывает поиск по каталогу (`find_products`) и точное время Казахстана (`get_time`), статус заказа по номеру и телефону (`get_order_status`), а на сайте ещё готовит черновик заказа (`prepare_order`). Заказ собирается по частям: сообщениями или кнопками − и + на карточке (`src/DraftCard.tsx`). Дальше «Собрать заказ», «Подтвердить», и товары добавляются в корзину, где покупатель оставляет имя и телефон. Локально модель тоже работает в Cloudflare, нужен вход в аккаунт. Частота ограничена в `cloudflare.config.ts`: 5 вопросов в минуту с адреса, 30 со всех
@@ -422,6 +423,15 @@ Cloudflare Workers Builds подключён к этому репозитори�
 - версия Node: файл `.node-version`
 
 Настройки и журналы сборок — в панели Cloudflare: Workers & Pages → `reactvite`. Изменения схемы базы из `migrations/` автоматически не применяются.
+
+## Фотостудия
+
+Перед первой публикацией, до push в `main`:
+
+1. Задать пароль: панель Cloudflare → Workers & Pages → `reactvite` → Settings → Variables and Secrets → секрет `STUDIO_PASSWORD`. Без него сборка не опубликуется. Пароль берите длинный: он один открывает замену фото.
+2. Применить миграцию к опубликованной базе: `npx cf d1 migrations apply 33b8700f-e792-4d6f-8a10-4b2e676bfaf2`.
+
+Локально пароль лежит в `.dev.vars` (в git не попадает): `STUDIO_PASSWORD=...`. Модель получает уменьшенную копию фото, меньше 512×512, и отдаёт картинку 1024×1024. Замена на сайте не трогает файлы в `public/products/`: исходное фото можно вернуть кнопкой.
 
 ## Обсуждение дизайна
 

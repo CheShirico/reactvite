@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Фотостудия — The Old Bricks Bar</title>
+    <style>
+      /* фон до загрузки стилей, чтобы тёмная тема не мигала белым */
+      html { background: #fbf8f5; color-scheme: light; }
+      html.dark { background: #0f0c0b; color-scheme: dark; }
+    </style>
+    <script>
+      // Тема ставится до отрисовки, чтобы страница не мигала.
+      ;(function () {
+        var theme
+        try {
+          theme = localStorage.getItem('old-bricks-theme')
+        } catch (error) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        }
+        document.documentElement.classList.toggle('dark', theme === 'dark')
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/studio/main.tsx"></script>
+  </body>
+</html>

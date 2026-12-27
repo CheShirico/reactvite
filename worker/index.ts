@@ -6,6 +6,7 @@ import { NO_WISHES, readWishes, updateWishes } from '../shared/wishes.ts'
 import { consult } from './consultant.ts'
 import { recordFunnel } from './funnel.ts'
 import { findOrder } from './orders.ts'
+import { handlePhotos, handleStudio } from './studio.ts'
 
 const MAX_BODY_LENGTH = 16_000
 
@@ -162,6 +163,13 @@ export default {
     if (pathname === '/api/funnel') {
       if (request.method !== 'POST') return error(405, 'Метод не поддерживается', { allow: 'POST' })
       return trackFunnel(request, env)
+    }
+
+    if (pathname.startsWith('/api/studio/')) return handleStudio(request, env, pathname.slice('/api/studio'.length))
+
+    if (pathname === '/api/photos' || pathname.startsWith('/api/photos/')) {
+      if (request.method !== 'GET') return error(405, 'Метод не поддерживается', { allow: 'GET' })
+      return handlePhotos(env, pathname.slice('/api/photos'.length))
     }
 
     return error(404, 'Не найдено')
