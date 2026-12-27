@@ -1,5 +1,6 @@
 // Функции, которые вызывает ИИ-консультант (поиск по каталогу, точное время, черновик заказа, статус заказа), и проверка присланных им аргументов.
 import { categories, formatPrice, products, type Category, type Product } from './catalog.ts'
+import { productGuide } from './guide.ts'
 import { BAR_WEEK, SHOP_WEEK } from './contacts.ts'
 import { openStatus } from './hours.ts'
 import { buildDraft, isDraftQuantity, isOrderStatus, MAX_DRAFT_QUANTITY, ORDER_STATUSES, phoneKey, type OrderDraft, type StoredOrder } from './order.ts'
@@ -260,7 +261,8 @@ export async function runToolCall(name: string, raw: unknown, { now = new Date()
     argumentsJson,
     content: JSON.stringify({
       found: found.length,
-      products: found.map(({ name, category, price, description }) => ({ name, category, price_kzt: price, description })),
+      // about есть не у всех: общие сведения о виде товара, чтобы сравнивать и советовать (guide.ts)
+      products: found.map(({ id, name, category, price, description }) => ({ name, category, price_kzt: price, description, about: productGuide[id] })),
     }),
   }
 }
