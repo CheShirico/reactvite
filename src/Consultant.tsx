@@ -14,6 +14,7 @@ import {
 } from '../shared/search.ts'
 import { CHAT_MEMORY, chatHistory, DRAFT_NOTES, type ChatMessage } from '../shared/chat.ts'
 import { buildDraft, type OrderDraft } from '../shared/order.ts'
+import { hasWishes, NO_WISHES, updateWishes, WISH_NOTE, wishesText, type Wishes } from '../shared/wishes.ts'
 import { availableItems, type MemoryEntry } from '../shared/memory.ts'
 import { DraftCard, type DraftStage } from './DraftCard.tsx'
 import { funnelSession, track } from './funnel.ts'
@@ -71,6 +72,8 @@ export function Consultant({ className, cart, onCheckout }: Props) {
   const sending = pending !== ''
   const [draft, setDraft] = useState<OrderDraft | null>(null)
   const [stage, setStage] = useState<DraftStage>('draft')
+  // бюджет и повод из всей переписки: модель видит только последние сообщения, и это ей напоминают (shared/wishes.ts)
+  const [wishes, setWishes] = useState<Wishes>(NO_WISHES)
   // прошлые вопросы покупателя: только в этом браузере, правила — в shared/memory.ts
   const memory = useQueryMemory()
 
@@ -89,6 +92,12 @@ export function Consultant({ className, cart, onCheckout }: Props) {
     setDraft(null)
     setStage('draft')
     setError('')
+    setWishes(NO_WISHES)
+  }
+
+  function forgetWishes() {
+    setWishes(NO_WISHES)
+    note(WISH_NOTE)
   }
 
   /** Прошлый вопрос попадает в поле, а ответ консультант даёт заново: цены он берёт из каталога, не из памяти. */
@@ -112,6 +121,7 @@ export function Consultant({ className, cart, onCheckout }: Props) {
     setDraft(result.draft)
     setStage('draft')
     setQuestion('')
+    setWishes((known) => updateWishes(known, entry.text))
     setMessages((list) => [
       ...list,
       { role: 'user', text: entry.text },
@@ -178,6 +188,7 @@ export function Consultant({ className, cart, onCheckout }: Props) {
           drafts: true,
           session: funnelSession(),
           history: chatHistory(messages),
+          wishes,
           draft: current?.items.map(({ id, quantity }) => ({ id, quantity })),
         }),
         // запас сверх срока сервера: сработает, только если зависла сама связь
@@ -188,6 +199,7 @@ export function Consultant({ className, cart, onCheckout }: Props) {
       else {
         const answer = data.answer
         const calls = data.calls ?? []
+        setWishes((known) => updateWishes(known, text))
         setMessages((list) => [...list, { role: 'user', text }, { role: 'assistant', text: answer, calls }])
         memory.add({ question: text, answer, calls, draft: data.draft })
         if (data.draft) {
@@ -304,6 +316,14 @@ export function Consultant({ className, cart, onCheckout }: Props) {
           {question.trim() && (
             <div className="max-h-[28dvh] overflow-y-auto empty:hidden">
               <QueryHints entries={memory.entries} typed={question} disabled={sending} onPick={pickQuestion} onDraft={draftFromMemory} onClear={memory.clear} />
+            </div>
+          )}
+          {hasWishes(wishes) && (
+            <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <p>Учитываю: {wishesText(wishes)}</p>
+              <Button type="button" variant="outline" size="xs" onClick={forgetWishes} disabled={sending}>
+                Не учитывать
+              </Button>
             </div>
           )}
           <form className="flex flex-col gap-2" onSubmit={submit}>

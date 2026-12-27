@@ -5,6 +5,7 @@ import { BAR_HOURS, PHONE, SHOP_HOURS } from '../shared/contacts.ts'
 import { formatPrice } from '../shared/catalog.ts'
 import { MAX_DRAFT_QUANTITY, MAX_ORDER_TOTAL, type OrderDraft } from '../shared/order.ts'
 import type { StoredOrder } from '../shared/order.ts'
+import { hasWishes, NO_WISHES, wishesText, type Wishes } from '../shared/wishes.ts'
 import { CONSULTANT_TIMEOUT_MS, FIND_PRODUCTS, GET_ORDER_STATUS, GET_TIME, PREPARE_ORDER, runToolCall, type ChatTurn, type ConsultantReply, type ToolCallLog } from '../shared/search.ts'
 
 // Только эта модель: часть моделей Workers AI платные.
@@ -36,6 +37,10 @@ function draftRemark(history: ChatTurn[], draft?: OrderDraft): string | undefine
   const discarded = history.some(({ content }) => Object.values(DRAFT_NOTES).some((note) => content.includes(note)))
   return discarded ? 'черновик пуст, прежние товары из него убраны. Клади в него только то, о чём покупатель просит сейчас.' : undefined
 }
+
+/** Бюджет и повод из всего разговора: сообщения, где их называли, модель может уже не видеть. */
+const wishesRemark = (wishes: Wishes) =>
+  `покупатель в этом разговоре называл: ${wishesText(wishes)}. Учитывай это, когда советуешь или подбираешь товары. Бюджет не убирает товары из каталога: всё, что вернула функция, в каталоге есть. Если то, о чём спрашивают (например, набор или шейкер), дороже бюджета, назови это с ценой и напиши «дороже вашего бюджета». Никогда не пиши о таком, что его нет. Если просят положить в черновик что-то дороже бюджета, положи и скажи, что это дороже.`
 
 const systemPrompt = (ordering?: Ordering) => [
   'Ты консультант интернет-магазина барных аксессуаров The Old Bricks Bar. Отвечай на языке покупателя (по умолчанию по-русски), вежливо, на «вы», коротко и по делу, простым текстом без разметки. Предлагай не больше шести вариантов.',
@@ -154,12 +159,14 @@ export async function consult(
   ordering?: Ordering,
   findOrder?: (id: number) => Promise<StoredOrder | null>,
   timeoutMs = CONSULTANT_TIMEOUT_MS,
+  wishes: Wishes = NO_WISHES,
 ): Promise<ConsultantReply> {
   // один срок на весь разговор с моделью; гонка нужна на случай, если модель не отреагирует на signal
   const deadline = AbortSignal.timeout(timeoutMs)
   const expired = new Promise<never>((_, reject) => deadline.addEventListener('abort', () => reject(deadline.reason), { once: true }))
-  const remark = ordering && draftRemark(history, ordering.draft)
-  const asked = remark ? `${question}\n(Пометка сайта: ${remark})` : question
+  // в первом вопросе напоминать нечего: всё, что покупатель сказал, в нём и есть
+  const remarks = [ordering && draftRemark(history, ordering.draft), history.length > 0 && hasWishes(wishes) && wishesRemark(wishes)].filter(Boolean)
+  const asked = remarks.length > 0 ? `${question}\n(Пометка сайта: ${remarks.join(' Кроме того, ')})` : question
   const messages: Input['messages'] = [
     { role: 'system', content: systemPrompt(ordering) },
     // цены из памяти не берутся: из прошлых ответов они вырезаны, остаются названия и их порядок

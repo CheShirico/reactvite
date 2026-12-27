@@ -1,7 +1,8 @@
 import { products } from '../shared/catalog.ts'
 import { isClientEvent, readSession } from '../shared/funnel.ts'
 import { buildDraft, parseOrder, type OrderDraft } from '../shared/order.ts'
-import { CONSULTANT_TIMEOUT_MESSAGE, MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
+import { CONSULTANT_TIMEOUT_MESSAGE, CONSULTANT_TIMEOUT_MS, MAX_QUESTION_LENGTH, readHistory } from '../shared/search.ts'
+import { NO_WISHES, readWishes, updateWishes } from '../shared/wishes.ts'
 import { consult } from './consultant.ts'
 import { recordFunnel } from './funnel.ts'
 import { findOrder } from './orders.ts'
@@ -38,7 +39,7 @@ async function askConsultant(request: Request, env: Env, ctx: ExecutionContext):
   const read = await readJson(request)
   if ('failure' in read) return read.failure
 
-  const body = read.body as { question?: unknown; history?: unknown; user?: unknown; drafts?: unknown; draft?: unknown; session?: unknown } | null
+  const body = read.body as { question?: unknown; history?: unknown; user?: unknown; drafts?: unknown; draft?: unknown; wishes?: unknown; session?: unknown } | null
   const question = typeof body?.question === 'string' ? body.question.trim() : ''
   if (!question) return error(400, 'Напишите вопрос')
   if (question.length > MAX_QUESTION_LENGTH) return error(400, `Вопрос не длиннее ${MAX_QUESTION_LENGTH} символов`)
@@ -52,9 +53,17 @@ async function askConsultant(request: Request, env: Env, ctx: ExecutionContext):
   const address = request.headers.get('cf-connecting-ip')
   let history: ReturnType<typeof readHistory> = []
   let visitor = address ?? 'local'
+  let wishes = NO_WISHES
   if (address === null || canOrder) {
     history = readHistory(body?.history)
     if (history === null) return error(400, 'Некорректная история разговора')
+    // бюджет и повод сайт помнит за весь разговор; бот их не присылает — собираем по истории, что он прислал
+    const known =
+      body?.wishes === undefined
+        ? history.filter(({ role }) => role === 'user').reduce((all, { content }) => updateWishes(all, content), NO_WISHES)
+        : readWishes(body.wishes)
+    if (!known) return error(400, 'Некорректный запрос')
+    wishes = updateWishes(known, question)
   }
   if (address === null && typeof body?.user === 'string' && body.user.length > 0 && body.user.length <= 64) visitor = `bot:${body.user}`
 
@@ -76,7 +85,7 @@ async function askConsultant(request: Request, env: Env, ctx: ExecutionContext):
   if (asked) ctx.waitUntil(asked)
 
   try {
-    const reply = await consult(env.AI, question, history, canOrder ? { draft } : undefined, (id) => findOrder(env.DB, id))
+    const reply = await consult(env.AI, question, history, canOrder ? { draft } : undefined, (id) => findOrder(env.DB, id), CONSULTANT_TIMEOUT_MS, wishes)
     if (session && asked && reply.draft) ctx.waitUntil(asked.then(() => recordFunnel(env.DB, session, 'draft')))
     return Response.json(reply)
   } catch (cause) {
