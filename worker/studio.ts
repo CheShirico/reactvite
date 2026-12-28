@@ -41,7 +41,9 @@ async function login(request: Request, env: Env, password: string): Promise<Resp
 }
 
 async function translate(request: Request, env: Env): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { prompt?: unknown } | null
+  const body = (await request.json().catch(() => null)) as { prompt?: unknown; productId?: unknown } | null
+  const product = productsById.get(String(body?.productId ?? ''))
+  if (!product) return error(400, 'Некорректный запрос')
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : ''
   if (!prompt) return error(400, 'Напишите промпт')
   if (prompt.length > MAX_PROMPT_LENGTH) return error(400, `Промпт не длиннее ${MAX_PROMPT_LENGTH} символов`)
@@ -50,8 +52,13 @@ async function translate(request: Request, env: Env): Promise<Response> {
     messages: [
       {
         role: 'system',
-        content:
-          'Translate the user message from Russian into English. It is a prompt for an image editing model that edits a product photo. Keep every detail and add nothing. If it is already English, return it unchanged. Reply with the translation only.',
+        // модель картинок не знает, что за предмет на фото и как им пользуются: это дописывается здесь
+        content: `You turn the owner's request (usually in Russian) into an English prompt for an image editing model that edits a product photo.
+The product in the photo: "${product.name}". ${product.description}
+Keep every detail of the request. Call the product by its English name.
+If the request only changes the background, light, colours or cleanliness, translate it and add nothing.
+If it asks to show the product in use, or on, in or together with another object, write two to four sentences that describe the finished picture: which object suits this product, exactly where the product is, which way up it stands, which of its parts touch or go around the object and which parts are hidden inside it, and a camera angle that shows this clearly. The product itself keeps the shape and material it has in the photo.
+Reply with the prompt only.`,
       },
       { role: 'user', content: prompt },
     ],

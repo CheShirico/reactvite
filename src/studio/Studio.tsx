@@ -105,7 +105,7 @@ function Workspace({ onLogout }: { onLogout: () => void }) {
     setTranslation('')
     try {
       setStep('translating')
-      const { translation: promptEn } = await api<{ translation: string }>('/translate', 'POST', { prompt: promptRu })
+      const { translation: promptEn } = await api<{ translation: string }>('/translate', 'POST', { prompt: promptRu, productId })
       setTranslation(promptEn)
 
       setStep('creating')
@@ -190,7 +190,7 @@ function Workspace({ onLogout }: { onLogout: () => void }) {
         <div aria-live="polite" className="flex flex-col gap-2 text-sm">
           {translation && (
             <p className="rounded-md bg-muted p-3">
-              <span className="text-muted-foreground">Перевод для модели: </span>
+              <span className="text-muted-foreground">Промпт для модели: </span>
               <span lang="en">{translation}</span>
             </p>
           )}
