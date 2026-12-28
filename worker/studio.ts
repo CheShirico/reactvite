@@ -56,7 +56,8 @@ async function translate(request: Request, env: Env): Promise<Response> {
         content: `You turn the owner's request (usually in Russian) into an English prompt for an image editing model that edits a product photo.
 The product in the photo: "${product.name}". ${product.description}
 Keep every detail of the request. Call the product by its English name.
-If the request only changes the background, light, colours or cleanliness, translate it and add nothing.
+If the request only changes light, colours or cleanliness, translate it and add nothing.
+If it replaces the background or the surroundings, translate it and then add that the whole picture must look like one photograph taken in the new place: relight the product with the light of the new scene, match its contrast, exposure and colour temperature to the background, make the reflections on metal and glass show the new scene and remove every trace of the old surroundings from them, and give it natural contact shadows. The shape and material of the product stay the same.
 If it asks to show the product in use, or on, in or together with another object, write two to four sentences that describe the finished picture: which object suits this product, exactly where the product is, which way up it stands, which of its parts touch or go around the object and which parts are hidden inside it, and a camera angle that shows this clearly. The product itself keeps the shape and material it has in the photo.
 Reply with the prompt only.`,
       },
@@ -104,9 +105,17 @@ async function createVersion(request: Request, env: Env): Promise<Response> {
   // FormData не отдаёт своё тело и boundary напрямую: сериализуем через Response
   const multipart = new Response(input)
 
-  const result = (await env.AI.run(IMAGE_MODEL, {
-    multipart: { body: multipart.body!, contentType: multipart.headers.get('content-type')! },
-  })) as { image?: string }
+  let result: { image?: string }
+  try {
+    result = (await env.AI.run(IMAGE_MODEL, {
+      multipart: { body: multipart.body!, contentType: multipart.headers.get('content-type')! },
+    })) as { image?: string }
+  } catch (cause) {
+    // 3030: фильтр самой модели забраковал нарисованный кадр. Бывает и на безобидных фото, следующий кадр будет другим
+    if (!(cause instanceof Error && cause.message.startsWith('3030'))) throw cause
+    console.warn('Фильтр модели отклонил кадр', productId, promptEn)
+    return error(422, 'Фильтр модели отклонил получившийся кадр. Такое бывает и без причины: нажмите «Создать» ещё раз, а если повторится — напишите промпт иначе')
+  }
   if (!result.image) return error(502, 'Модель не вернула картинку, попробуйте ещё раз')
 
   const bytes = Uint8Array.from(atob(result.image), (char) => char.charCodeAt(0))
