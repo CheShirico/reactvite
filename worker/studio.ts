@@ -8,6 +8,10 @@ const MAX_UPLOAD_BYTES = 1_500_000
 const COOKIE = 'studio'
 const SESSION_SECONDS = 30 * 24 * 60 * 60
 
+// ключи картинок в KV; номер версии в ключе фото на сайте не даёт отдать предыдущую замену из кэша KV
+const versionKey = (id: number) => `version:${id}`
+const siteKey = (productId: string, versionId: number) => `site:${productId}:${versionId}`
+
 const json = (body: unknown, status = 200, headers?: HeadersInit) => Response.json(body, { status, headers: { 'cache-control': 'no-store', ...headers } })
 const error = (status: number, message: string) => json({ error: message }, status)
 
@@ -100,16 +104,23 @@ async function createVersion(request: Request, env: Env): Promise<Response> {
 
   const bytes = Uint8Array.from(atob(result.image), (char) => char.charCodeAt(0))
   const mime = imageType(bytes)
-  // одна строка D1 — не больше 2 МБ
-  if (!mime || bytes.length > 1_900_000) {
-    console.error('Неподходящая картинка от модели', mime, bytes.length)
+  if (!mime) {
+    console.error('Неподходящая картинка от модели', bytes.length)
     return error(502, 'Картинку не удалось сохранить, попробуйте ещё раз')
   }
 
-  const { meta } = await env.DB.prepare('INSERT INTO photo_versions (product_id, prompt_ru, prompt_en, image, mime) VALUES (?, ?, ?, ?, ?)')
-    .bind(productId, promptRu, promptEn, bytes, mime)
+  const { meta } = await env.DB.prepare('INSERT INTO photo_versions (product_id, prompt_ru, prompt_en, mime) VALUES (?, ?, ?, ?)')
+    .bind(productId, promptRu, promptEn, mime)
     .run()
-  return json({ id: meta.last_row_id }, 201)
+  const id = meta.last_row_id
+  try {
+    await env.PHOTOS.put(versionKey(id), bytes)
+  } catch (cause) {
+    // без картинки строка не нужна
+    await env.DB.prepare('DELETE FROM photo_versions WHERE id = ?').bind(id).run()
+    throw cause
+  }
+  return json({ id }, 201)
 }
 
 async function listVersions(env: Env, productId: string): Promise<Response> {
@@ -124,10 +135,10 @@ async function listVersions(env: Env, productId: string): Promise<Response> {
   return json({ versions: versions.results, onSite } satisfies ProductVersions)
 }
 
-/** D1 отдаёт BLOB массивом чисел. */
-function imageResponse(row: { image: number[]; mime: string } | null, cache: string): Response {
-  if (!row) return error(404, 'Не найдено')
-  return new Response(new Uint8Array(row.image), { headers: { 'content-type': row.mime, 'cache-control': cache, 'x-content-type-options': 'nosniff' } })
+async function imageResponse(env: Env, key: string, mime: string | null, cache: string): Promise<Response> {
+  const image = mime ? await env.PHOTOS.get(key, 'stream') : null
+  if (!mime || !image) return error(404, 'Не найдено')
+  return new Response(image, { headers: { 'content-type': mime, 'cache-control': cache, 'x-content-type-options': 'nosniff' } })
 }
 
 /** Ставит версию на сайт. Картинку, уменьшенную до размера каталога, присылает страница. */
@@ -137,15 +148,19 @@ async function replaceOnSite(request: Request, env: Env): Promise<Response> {
   const image = await readImage(form?.get('image'))
   if (!Number.isInteger(versionId) || !image) return error(400, 'Некорректный запрос')
 
+  const productId = await env.DB.prepare('SELECT product_id FROM photo_versions WHERE id = ?').bind(versionId).first<string>('product_id')
+  if (!productId) return error(404, 'Версия не найдена')
+
   const bytes = new Uint8Array(await image.arrayBuffer())
-  const { meta } = await env.DB.prepare(
-    `INSERT INTO site_photos (product_id, version_id, image, mime)
-     SELECT product_id, id, ?, ? FROM photo_versions WHERE id = ?
-     ON CONFLICT (product_id) DO UPDATE SET version_id = excluded.version_id, image = excluded.image, mime = excluded.mime`,
+  // сначала картинка, потом строка: сайт не должен увидеть замену без файла
+  await env.PHOTOS.put(siteKey(productId, versionId), bytes)
+  await env.DB.prepare(
+    `INSERT INTO site_photos (product_id, version_id, mime) VALUES (?, ?, ?)
+     ON CONFLICT (product_id) DO UPDATE SET version_id = excluded.version_id, mime = excluded.mime`,
   )
-    .bind(bytes, imageType(bytes), versionId)
+    .bind(productId, versionId, imageType(bytes))
     .run()
-  return meta.changes > 0 ? json({}) : error(404, 'Версия не найдена')
+  return json({})
 }
 
 async function route(request: Request, env: Env, path: string): Promise<Response> {
@@ -176,8 +191,9 @@ async function route(request: Request, env: Env, path: string): Promise<Response
 
   const version = path.match(/^\/versions\/(\d+)\/image$/)?.[1]
   if (version && request.method === 'GET') {
-    const row = await env.DB.prepare('SELECT image, mime FROM photo_versions WHERE id = ?').bind(Number(version)).first<{ image: number[]; mime: string }>()
-    return imageResponse(row, 'private, max-age=31536000, immutable')
+    const id = Number(version)
+    const mime = await env.DB.prepare('SELECT mime FROM photo_versions WHERE id = ?').bind(id).first<string>('mime')
+    return imageResponse(env, versionKey(id), mime, 'private, max-age=31536000, immutable')
   }
 
   return error(404, 'Не найдено')
@@ -198,6 +214,7 @@ export async function handlePhotos(env: Env, path: string): Promise<Response> {
     const { results } = await env.DB.prepare('SELECT product_id, version_id FROM site_photos').all<{ product_id: string; version_id: number }>()
     return Response.json(Object.fromEntries(results.map((row) => [row.product_id, row.version_id])), { headers: { 'cache-control': 'no-cache' } })
   }
-  const row = await env.DB.prepare("SELECT image, mime FROM site_photos WHERE product_id = ?").bind(path.slice(1)).first<{ image: number[]; mime: string }>()
-  return imageResponse(row, 'public, max-age=86400')
+  const productId = path.slice(1)
+  const row = await env.DB.prepare('SELECT version_id, mime FROM site_photos WHERE product_id = ?').bind(productId).first<{ version_id: number; mime: string }>()
+  return imageResponse(env, siteKey(productId, row?.version_id ?? 0), row?.mime ?? null, 'public, max-age=86400')
 }

@@ -8,6 +8,8 @@ export default defineConfig({
     entrypoint,
     env: {
       DB: bindings.d1({ id: '33b8700f-e792-4d6f-8a10-4b2e676bfaf2', name: 'old-bricks-shop' }),
+      // картинки «Фотостудии»; их описания — в D1
+      PHOTOS: bindings.kv({ id: '2636c8e2c69e4caea2d983e48cdd5679' }),
       // локально модель тоже вызывается в Cloudflare: своей копии Workers AI нет
       AI: bindings.ai({ dev: { remote: true } }),
       // пароль «Фотостудии»: задаётся секретом в Cloudflare, локально — в .dev.vars
