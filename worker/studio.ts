@@ -6,6 +6,9 @@ const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
 const TRANSLATE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const MAX_UPLOAD_BYTES = 1_500_000
 const COOKIE = 'studio'
+// правило для каждой новой картинки; дописывается кодом, чтобы модель-переводчик не могла его пропустить
+const PHOTO_RULE =
+  'The result must look like one real photograph: the product and its surroundings share the same light, contrast, exposure and colour temperature, reflections on metal and glass show only the surroundings visible in this picture, and contact shadows are natural. The shape and material of the product stay the same.'
 const SESSION_SECONDS = 30 * 24 * 60 * 60
 
 // ключи картинок в KV; номер версии в ключе фото на сайте не даёт отдать предыдущую замену из кэша KV
@@ -56,8 +59,7 @@ async function translate(request: Request, env: Env): Promise<Response> {
         content: `You turn the owner's request (usually in Russian) into an English prompt for an image editing model that edits a product photo.
 The product in the photo: "${product.name}". ${product.description}
 Keep every detail of the request. Call the product by its English name.
-If the request only changes light, colours or cleanliness, translate it and add nothing.
-If it replaces the background or the surroundings, translate it and then add that the whole picture must look like one photograph taken in the new place: relight the product with the light of the new scene, match its contrast, exposure and colour temperature to the background, make the reflections on metal and glass show the new scene and remove every trace of the old surroundings from them, and give it natural contact shadows. The shape and material of the product stay the same.
+If the request only changes the background, light, colours or cleanliness, translate it and add nothing.
 If it asks to show the product in use, or on, in or together with another object, write two to four sentences that describe the finished picture: which object suits this product, exactly where the product is, which way up it stands, which of its parts touch or go around the object and which parts are hidden inside it, and a camera angle that shows this clearly. The product itself keeps the shape and material it has in the photo.
 Reply with the prompt only.`,
       },
@@ -71,7 +73,7 @@ Reply with the prompt only.`,
 
   const translation = result.choices?.[0]?.message?.content?.trim()
   if (!translation) return error(502, 'Не удалось перевести промпт, попробуйте ещё раз')
-  return json({ translation })
+  return json({ translation: `${translation.replace(/[.\s]*$/, '.')} ${PHOTO_RULE}` })
 }
 
 /** PNG, JPEG или WebP по первым байтам. */
