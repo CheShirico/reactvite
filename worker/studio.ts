@@ -1,9 +1,12 @@
-// «Фотостудия»: вход владельца, перевод промпта, новые версии фото и замена фото на сайте.
+// «Фотостудия»: вход владельца, перевод промпта, новые версии фото, их проверка и замена фото на сайте.
+import questionsFile from '../check-questions.txt?raw'
 import { productsById } from '../shared/catalog.ts'
+import { parseChecks, parseQuestions } from '../shared/check.ts'
 import { MAX_PROMPT_LENGTH, OUTPUT_SIZE, type ProductVersions } from '../shared/studio.ts'
 
 const IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b'
 const TRANSLATE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
+const CHECK_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 const MAX_UPLOAD_BYTES = 1_500_000
 const COOKIE = 'studio'
 // правило для каждой новой картинки; дописывается кодом, чтобы модель-переводчик не могла его пропустить
@@ -141,6 +144,78 @@ async function createVersion(request: Request, env: Env): Promise<Response> {
   return json({ id }, 201)
 }
 
+/** Картинка для модели с картинками: data URL внутри сообщения. */
+function imagePart(bytes: Uint8Array) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { type: 'image_url' as const, image_url: { url: `data:${imageType(bytes)};base64,${btoa(binary)}` } }
+}
+
+/** Отвечает на вопросы из check-questions.txt по исходному фото (присылает страница) и версии из хранилища. */
+async function checkVersion(request: Request, env: Env): Promise<Response> {
+  const form = await request.formData().catch(() => null)
+  const versionId = Number(form?.get('versionId'))
+  const original = await readImage(form?.get('image'))
+  if (!Number.isInteger(versionId) || !original) return error(400, 'Некорректный запрос')
+
+  const questions = parseQuestions(questionsFile)
+  if (questions.length === 0) return error(503, 'В check-questions.txt нет вопросов')
+
+  const productId = await env.DB.prepare('SELECT product_id FROM photo_versions WHERE id = ?').bind(versionId).first<string>('product_id')
+  const product = productsById.get(productId ?? '')
+  const version = product ? await env.PHOTOS.get(versionKey(versionId), 'arrayBuffer') : null
+  if (!product || !version) return error(404, 'Версия не найдена')
+
+  const result = (await env.AI.run(CHECK_MODEL, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          'Ты придирчиво проверяешь фото для интернет-магазина. Первая картинка — настоящее фото товара, вторая — новая, нарисованная по нему. Сравнивай именно с первой картинкой, форму, детали и число предметов. На каждый вопрос сначала напиши одну короткую фразу по-русски, что ты увидел на новой картинке, потом ответь на сам вопрос «да» или «нет», не противореча этой фразе. Если сомневаешься, отвечай «нет». Новый фон и обстановка нужны по замыслу и лишними не считаются. Лишнее — это посторонние или выдуманные предметы, детали, люди и надписи, из-за которых покупатель может неверно понять, что он получит.',
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: `Товар: «${product.name}».\nИсходное фото:` },
+          imagePart(new Uint8Array(await original.arrayBuffer())),
+          { type: 'text', text: 'Новая картинка:' },
+          imagePart(new Uint8Array(version)),
+          { type: 'text', text: `Вопросы:\n${questions.map((question, index) => `${index + 1}. ${question}`).join('\n')}` },
+        ],
+      },
+    ],
+    temperature: 0,
+    max_completion_tokens: 2000,
+    chat_template_kwargs: { enable_thinking: false },
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'photo_check',
+        schema: {
+          type: 'object',
+          properties: {
+            answers: {
+              type: 'array',
+              minItems: questions.length,
+              maxItems: questions.length,
+              items: { type: 'object', properties: { reason: { type: 'string' }, answer: { type: 'string', enum: ['да', 'нет'] } }, required: ['reason', 'answer'] },
+            },
+          },
+          required: ['answers'],
+        },
+      },
+    },
+  })) as { choices?: { message?: { content?: string | null } }[] }
+
+  const reply = result.choices?.[0]?.message?.content ?? ''
+  const checks = parseChecks(reply, questions)
+  if (!checks) {
+    console.error('Непонятный ответ проверки', reply.slice(0, 500))
+    return error(502, 'Модель ответила непонятно, нажмите «Проверить» ещё раз')
+  }
+  return json({ checks })
+}
+
 async function listVersions(env: Env, productId: string): Promise<Response> {
   const [versions, onSite] = await Promise.all([
     env.DB.prepare(
@@ -196,6 +271,7 @@ async function route(request: Request, env: Env, path: string): Promise<Response
   if (action === 'POST /translate') return translate(request, env)
   if (action === 'POST /versions') return createVersion(request, env)
   if (action === 'POST /site') return replaceOnSite(request, env)
+  if (action === 'POST /check') return checkVersion(request, env)
 
   const product = path.match(/^\/products\/([a-z0-9-]+)$/)?.[1]
   if (product) {

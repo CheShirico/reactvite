@@ -3,9 +3,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { DownloadIcon, LoaderCircleIcon, SparklesIcon, Undo2Icon, UploadIcon } from 'lucide-react'
+import { DownloadIcon, ListChecksIcon, LoaderCircleIcon, SparklesIcon, Undo2Icon, UploadIcon } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { categories, products } from '../../shared/catalog.ts'
+import type { PhotoCheck } from '../../shared/check.ts'
 import { INPUT_SIZE, MAX_PROMPT_LENGTH, SITE_SIZE, versionUrl, type PhotoVersion, type ProductVersions } from '../../shared/studio.ts'
 import { photos } from '../photos.ts'
 import { api, ApiError, resize } from './api.ts'
@@ -55,6 +56,32 @@ function Login({ onDone }: { onDone: () => void }) {
 
 type Step = 'translating' | 'creating' | null
 
+/** Проверка одной версии: идёт, готова или не получилась. */
+type Check = 'running' | PhotoCheck[] | { error: string }
+
+function CheckResult({ check }: { check: Check | undefined }) {
+  return (
+    <div aria-live="polite" className="text-sm empty:hidden">
+      {Array.isArray(check) ? (
+        <ul className="flex flex-col gap-1 rounded-md bg-muted p-3">
+          {check.map((item) => (
+            <li key={item.question}>
+              {item.question} <strong className={item.yes ? undefined : 'text-destructive'}>{item.yes ? 'Да' : 'Нет'}</strong>
+              <span className="block text-muted-foreground">{item.reason}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        typeof check === 'object' && (
+          <p role="alert" className="text-destructive">
+            {check.error}
+          </p>
+        )
+      )}
+    </div>
+  )
+}
+
 function Workspace({ onLogout }: { onLogout: () => void }) {
   const [productId, setProductId] = useState(withPhoto[0].id)
   const [prompt, setPrompt] = useState('')
@@ -64,6 +91,7 @@ function Workspace({ onLogout }: { onLogout: () => void }) {
   const [data, setData] = useState<ProductVersions | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [checks, setChecks] = useState<Record<number, Check>>({})
   const busy = step !== null || saving
 
   const fail = useCallback(
@@ -135,6 +163,20 @@ function Workspace({ onLogout }: { onLogout: () => void }) {
       fail(cause)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function check(version: PhotoVersion) {
+    const save = (result: Check) => setChecks((all) => ({ ...all, [version.id]: result }))
+    save('running')
+    try {
+      const form = new FormData()
+      form.append('versionId', String(version.id))
+      form.append('image', await resize(originalUrl(productId), SITE_SIZE, 'image/webp'), 'original.webp')
+      save((await api<{ checks: PhotoCheck[] }>('/check', 'POST', form)).checks)
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onLogout()
+      else save({ error: message(cause) })
     }
   }
 
@@ -228,6 +270,7 @@ function Workspace({ onLogout }: { onLogout: () => void }) {
             {data?.versions.map((version) => (
               <li key={version.id} className="flex flex-col gap-3 rounded-xl border p-3">
                 <img className="aspect-square w-full rounded-lg object-cover" loading="lazy" src={versionUrl(version.id)} alt={`Версия: ${version.promptRu}`} />
+                <CheckResult check={checks[version.id]} />
                 <p className="flex items-center gap-2 text-xs text-muted-foreground">
                   {formatDate(version.createdAt)}
                   {data.onSite === version.id && <Badge>на сайте</Badge>}
@@ -237,6 +280,14 @@ function Workspace({ onLogout }: { onLogout: () => void }) {
                   {version.promptEn}
                 </p>
                 <div className="mt-auto flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={checks[version.id] === 'running'} onClick={() => check(version)}>
+                    {checks[version.id] === 'running' ? (
+                      <LoaderCircleIcon className="animate-spin" data-icon="inline-start" />
+                    ) : (
+                      <ListChecksIcon data-icon="inline-start" />
+                    )}
+                    {checks[version.id] === 'running' ? 'Проверяю…' : 'Проверить'}
+                  </Button>
                   <Button asChild variant="outline">
                     <a href={versionUrl(version.id)} download={fileName(productId, version)}>
                       <DownloadIcon data-icon="inline-start" />
