@@ -151,7 +151,7 @@ function imagePart(bytes: Uint8Array) {
   return { type: 'image_url' as const, image_url: { url: `data:${imageType(bytes)};base64,${btoa(binary)}` } }
 }
 
-/** Отвечает на вопросы из check-questions.txt по исходному фото (присылает страница) и версии из хранилища. */
+/** Отвечает на вопросы из check-questions.txt по исходному фото (присылает страница), версии из хранилища и промпту владельца. */
 async function checkVersion(request: Request, env: Env): Promise<Response> {
   const form = await request.formData().catch(() => null)
   const versionId = Number(form?.get('versionId'))
@@ -161,10 +161,10 @@ async function checkVersion(request: Request, env: Env): Promise<Response> {
   const questions = parseQuestions(questionsFile)
   if (questions.length === 0) return error(503, 'В check-questions.txt нет вопросов')
 
-  const productId = await env.DB.prepare('SELECT product_id FROM photo_versions WHERE id = ?').bind(versionId).first<string>('product_id')
-  const product = productsById.get(productId ?? '')
+  const row = await env.DB.prepare('SELECT product_id, prompt_ru FROM photo_versions WHERE id = ?').bind(versionId).first<{ product_id: string; prompt_ru: string }>()
+  const product = productsById.get(row?.product_id ?? '')
   const version = product ? await env.PHOTOS.get(versionKey(versionId), 'arrayBuffer') : null
-  if (!product || !version) return error(404, 'Версия не найдена')
+  if (!row || !product || !version) return error(404, 'Версия не найдена')
 
   const result = (await env.AI.run(CHECK_MODEL, {
     messages: [
@@ -180,7 +180,7 @@ async function checkVersion(request: Request, env: Env): Promise<Response> {
           imagePart(new Uint8Array(await original.arrayBuffer())),
           { type: 'text', text: 'Новая картинка:' },
           imagePart(new Uint8Array(version)),
-          { type: 'text', text: `Вопросы:\n${questions.map((question, index) => `${index + 1}. ${question}`).join('\n')}` },
+          { type: 'text', text: `Промпт владельца, по которому рисовали новую картинку: «${row.prompt_ru}»\nВопросы:\n${questions.map((question, index) => `${index + 1}. ${question}`).join('\n')}` },
         ],
       },
     ],
