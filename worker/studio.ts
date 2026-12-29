@@ -100,7 +100,7 @@ async function createVersion(request: Request, env: Env): Promise<Response> {
   const promptEn = String(form?.get('promptEn') ?? '').trim()
   const source = await readImage(form?.get('image'))
   if (!productsById.has(productId) || !source) return error(400, 'Некорректный запрос')
-  if (!promptRu || !promptEn || promptRu.length > MAX_PROMPT_LENGTH || promptEn.length > MAX_PROMPT_LENGTH * 3) return error(400, 'Некорректный промпт')
+  if (!promptRu || !promptEn || promptRu.length > MAX_PROMPT_LENGTH || promptEn.length > MAX_PROMPT_LENGTH * 4) return error(400, 'Некорректный промпт')
 
   const input = new FormData()
   input.append('prompt', promptEn)
@@ -216,6 +216,37 @@ async function checkVersion(request: Request, env: Env): Promise<Response> {
   return json({ checks })
 }
 
+/** Одна строка для промпта по тому, что не прошло проверку. Прежний промпт страница оставляет как есть. */
+async function fixPrompt(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { productId?: unknown; promptRu?: unknown; promptEn?: unknown; problems?: unknown } | null
+  const product = productsById.get(String(body?.productId ?? ''))
+  const promptRu = typeof body?.promptRu === 'string' ? body.promptRu.trim() : ''
+  const promptEn = typeof body?.promptEn === 'string' ? body.promptEn.trim() : ''
+  const problems = Array.isArray(body?.problems) ? body.problems.filter((item) => typeof item === 'string').slice(0, 20) : []
+  if (!product || !promptRu || !promptEn || problems.length === 0) return error(400, 'Некорректный запрос')
+
+  const result = (await env.AI.run(TRANSLATE_MODEL, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          'You improve a prompt for an image editing model that edits a product photo. A check of the last picture found problems. Write ONE short English sentence to append to the prompt so that the next picture does not have them. Describe what the picture must show. Never contradict the request of the owner: a background or an object the owner asked for must stay. Do not repeat sentences already in the prompt. Reply with the sentence only.',
+      },
+      {
+        role: 'user',
+        content: `Product: "${product.name}".\nRequest of the owner: ${promptRu.slice(0, MAX_PROMPT_LENGTH)}\nCurrent prompt:\n${promptEn.slice(0, MAX_PROMPT_LENGTH * 4)}\nProblems found (in Russian):\n${problems.join('\n').slice(0, 2000)}`,
+      },
+    ],
+    temperature: 0.2,
+    max_completion_tokens: 200,
+    chat_template_kwargs: { enable_thinking: false },
+  })) as { choices?: { message?: { content?: string | null } }[] }
+
+  const line = result.choices?.[0]?.message?.content?.trim().split('\n')[0].slice(0, 300)
+  if (!line) return error(502, 'Не удалось дописать промпт')
+  return json({ line })
+}
+
 async function listVersions(env: Env, productId: string): Promise<Response> {
   const [versions, onSite] = await Promise.all([
     env.DB.prepare(
@@ -272,6 +303,7 @@ async function route(request: Request, env: Env, path: string): Promise<Response
   if (action === 'POST /versions') return createVersion(request, env)
   if (action === 'POST /site') return replaceOnSite(request, env)
   if (action === 'POST /check') return checkVersion(request, env)
+  if (action === 'POST /fix') return fixPrompt(request, env)
 
   const product = path.match(/^\/products\/([a-z0-9-]+)$/)?.[1]
   if (product) {
